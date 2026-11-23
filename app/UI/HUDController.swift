@@ -35,13 +35,13 @@ final class HUDController {
     private var measuredLineCount = 0
     private var transcriptSnippet: HUDTranscriptLayout.Snippet?
 
-    private var bodyHeight = HUDLayout.rowHeight
-    private let cardWidth = HUDLayout.recordingWidth
+    private var bodyHeight = DesignTokens.HUD.rowHeight
+    private let cardWidth = DesignTokens.HUD.recordingWidth
     private var maximumHeight: CGFloat {
-        previewOptions.enabled ? HUDLayout.maximumHeight(lines: previewOptions.lineCount) : HUDLayout.rowHeight
+        previewOptions.enabled ? HUDLayout.maximumHeight(lines: previewOptions.lineCount) : DesignTokens.HUD.rowHeight
     }
-    private let stopWidth = HUDLayout.actionSize
-    private let stopHeight = HUDLayout.actionSize
+    private let stopWidth = DesignTokens.HUD.actionSize
+    private let stopHeight = DesignTokens.HUD.actionSize
 
     var onStop: (() -> Void)?
     var onTogglePause: (() -> Void)?
@@ -168,8 +168,8 @@ final class HUDController {
             "pauseIndicatorVisible": !pauseLabel.isHidden,
             "controlsVisible": content.showStop,
             "pauseAction": content.isPaused ? "resume" : "pause",
-            "pauseDiameter": HUDLayout.recordingButtonDiameter,
-            "recordDiameter": HUDLayout.recordingGlyphSize,
+            "pauseDiameter": DesignTokens.HUD.recordingButtonDiameter,
+            "recordDiameter": DesignTokens.HUD.recordingGlyphSize,
             "pauseGlyph": content.isPaused || hovering ? "pause" : "record",
             "recordingPulseVisible": content.showStop && content.showLevel && !content.isPaused,
             "pauseX": pauseOrigin.x, "stopX": stopOrigin.x, "timerX": timerLabel.frame.minX,
@@ -237,7 +237,7 @@ final class HUDController {
 
     private func configure(_ content: HUDContent) {
         let title = NSMutableAttributedString(string: content.displayText,
-                                              attributes: [.font: HUDLayout.titleFont, .foregroundColor: NSColor.white])
+                                              attributes: [.font: DesignTokens.HUD.titleFont, .foregroundColor: NSColor.white])
         if let delivery = content.delivery {
             let suffix = " · \(delivery.words)"
             title.addAttribute(.foregroundColor, value: NSColor(white: 1, alpha: 0.64),
@@ -322,9 +322,9 @@ final class HUDController {
         let showsApplication = content.delivery?.application != nil
         let width = content.showLevel ? maximumWidth
             : HUDLayout.compactWidth(titleWidth: label.fittingSize.width, showsApplication: showsApplication, maximum: maximumWidth)
-        let textWidth = max(40, width - HUDLayout.padding * 2)
+        let textWidth = max(40, width - DesignTokens.HUD.padding * 2)
         let availableHeight = sessionPosition?.availableHeight ?? 900
-        let linesOnScreen = max(1, Int((availableHeight - HUDLayout.rowHeight - 10) / HUDTranscriptLayout.lineHeight))
+        let linesOnScreen = max(1, Int((availableHeight - DesignTokens.HUD.rowHeight - 10) / DesignTokens.HUDTranscript.lineHeight))
         let lineCount = min(previewOptions.lineCount, linesOnScreen)
         transcriptLabel.maximumNumberOfLines = lineCount
         if measuredTranscript != content.transcript || measuredWidth != textWidth || measuredLineCount != lineCount {
@@ -338,37 +338,37 @@ final class HUDController {
             // При записи карточка только растёт до выбранного числа строк и больше
             // не сжимается вслед за короткой/пересмотренной гипотезой.
             if showTranscript { reservedTranscriptLines = min(lineCount, max(reservedTranscriptLines, snippet.lines)) }
-            transcriptHeight = showTranscript ? CGFloat(reservedTranscriptLines) * HUDTranscriptLayout.lineHeight + 4 : 0
+            transcriptHeight = showTranscript ? CGFloat(reservedTranscriptLines) * DesignTokens.HUDTranscript.lineHeight + 4 : 0
         }
         transcriptLabel.isHidden = !showTranscript
-        bodyHeight = showTranscript ? HUDLayout.rowHeight + transcriptHeight + 6 : HUDLayout.rowHeight
+        bodyHeight = showTranscript ? DesignTokens.HUD.rowHeight + transcriptHeight + 6 : DesignTokens.HUD.rowHeight
         let height = bodyHeight
         if panel.frame.size != NSSize(width: width, height: height) {
             panel.setContentSize(NSSize(width: width, height: height))
             bubble.frame = NSRect(x: 0, y: 0, width: width, height: height)
         }
-        let centerY = height - HUDLayout.rowHeight / 2
-        iconView.frame = NSRect(x: HUDLayout.padding, y: centerY - 10, width: 20, height: 20)
-        spinner.frame = NSRect(x: HUDLayout.padding + 2, y: centerY - 8, width: 16, height: 16)
+        let centerY = height - DesignTokens.HUD.rowHeight / 2
+        iconView.frame = NSRect(x: DesignTokens.HUD.padding, y: centerY - 10, width: 20, height: 20)
+        spinner.frame = NSRect(x: DesignTokens.HUD.padding + 2, y: centerY - 8, width: 16, height: 16)
         applicationIconView.frame = NSRect(x: 42, y: centerY - 8, width: 16, height: 16)
         let titleX: CGFloat = showsApplication ? 64 : 42
         let titleHeight = ceil(label.fittingSize.height)
         label.frame = NSRect(x: titleX, y: centerY - titleHeight / 2,
-                             width: max(0, width - titleX - HUDLayout.padding), height: titleHeight)
-        transcriptLabel.frame = NSRect(x: HUDLayout.padding, y: 10, width: textWidth, height: transcriptHeight)
+                             width: max(0, width - titleX - DesignTokens.HUD.padding), height: titleHeight)
+        transcriptLabel.frame = NSRect(x: DesignTokens.HUD.padding, y: 10, width: textWidth, height: transcriptHeight)
         let timerHeight = ceil(timerLabel.fittingSize.height)
-        timerLabel.frame = NSRect(x: HUDLayout.timerX, y: centerY - timerHeight / 2, width: 56, height: timerHeight)
+        timerLabel.frame = NSRect(x: DesignTokens.HUD.timerX, y: centerY - timerHeight / 2, width: 56, height: timerHeight)
         if content.showLevel {
-            let spectrumWidth = min(HUDLayout.spectrumSize.width, max(12, width - 122))
-            waveform.frame = NSRect(x: width - HUDLayout.padding - spectrumWidth,
-                                    y: centerY - HUDLayout.spectrumSize.height / 2,
-                                    width: spectrumWidth, height: HUDLayout.spectrumSize.height)
+            let spectrumWidth = min(DesignTokens.HUD.spectrumSize.width, max(12, width - 122))
+            waveform.frame = NSRect(x: width - DesignTokens.HUD.padding - spectrumWidth,
+                                    y: centerY - DesignTokens.HUD.spectrumSize.height / 2,
+                                    width: spectrumWidth, height: DesignTokens.HUD.spectrumSize.height)
             let pauseTitleHeight = ceil(pauseLabel.fittingSize.height)
             pauseLabel.frame = NSRect(x: waveform.frame.minX, y: centerY - pauseTitleHeight / 2,
                                       width: waveform.frame.width, height: pauseTitleHeight)
         }
-        pauseOrigin = NSPoint(x: HUDLayout.padding, y: centerY - stopHeight / 2)
-        stopOrigin = NSPoint(x: HUDLayout.padding + stopWidth + HUDLayout.actionGap, y: pauseOrigin.y)
+        pauseOrigin = NSPoint(x: DesignTokens.HUD.padding, y: centerY - stopHeight / 2)
+        stopOrigin = NSPoint(x: DesignTokens.HUD.padding + stopWidth + DesignTokens.HUD.actionGap, y: pauseOrigin.y)
     }
 
     private func setup() {
@@ -418,7 +418,7 @@ final class HUDController {
 
         label = NSTextField(labelWithString: "")
         label.frame = NSRect(x: 50, y: 22, width: width - 66, height: 20)
-        label.font = HUDLayout.titleFont
+        label.font = DesignTokens.HUD.titleFont
         label.textColor = .white
         label.lineBreakMode = .byTruncatingTail
 
@@ -440,7 +440,7 @@ final class HUDController {
 
         pauseLabel = NSTextField(labelWithString: "Пауза")
         pauseLabel.isHidden = true
-        pauseLabel.font = HUDLayout.titleFont
+        pauseLabel.font = DesignTokens.HUD.titleFont
         pauseLabel.textColor = NSColor(white: 1, alpha: 0.64)
         pauseLabel.alignment = .right
 
@@ -709,11 +709,11 @@ private final class HUDActionButton: NSButton {
             return
         }
         NSColor(white: 0.23, alpha: 1).setFill()
-        NSBezierPath(ovalIn: circle(in: rect, diameter: HUDLayout.recordingButtonDiameter)).fill()
+        NSBezierPath(ovalIn: circle(in: rect, diameter: DesignTokens.HUD.recordingButtonDiameter)).fill()
         if style == .recording && auraEnabled {
             let strength = min(1, max(0, audioLevel))
-            let diameter = HUDLayout.recordingGlyphSize + 1
-                + (HUDLayout.recordingButtonDiameter - HUDLayout.recordingGlyphSize - 1.5) * strength
+            let diameter = DesignTokens.HUD.recordingGlyphSize + 1
+                + (DesignTokens.HUD.recordingButtonDiameter - DesignTokens.HUD.recordingGlyphSize - 1.5) * strength
             red.withAlphaComponent(0.16 + 0.28 * strength).setFill()
             NSBezierPath(ovalIn: circle(in: rect, diameter: diameter)).fill()
         }

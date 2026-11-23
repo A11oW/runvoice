@@ -179,7 +179,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         window.contentMinSize = NSSize(width: 1020, height: 680)
         window.minSize = NSSize(width: 1020, height: 680)
         window.title = "Runvoice — Настройки"
-        window.backgroundColor = SettingsStyle.pageBackground
+        window.backgroundColor = DesignTokens.Settings.pageBackground
         window.isReleasedWhenClosed = false
         window.center()
         self.init(window: window)
@@ -370,7 +370,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         pageDocument.addSubview(pageHost)
         pageScroll.documentView = pageDocument
         let hostWidth = pageHost.widthAnchor.constraint(equalTo: pageDocument.widthAnchor,
-                                                        constant: -2 * SettingsStyle.pageInset)
+                                                        constant: -2 * DesignTokens.Settings.pageInset)
         hostWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
             pageDocument.widthAnchor.constraint(equalTo: pageScroll.contentView.widthAnchor),
@@ -378,10 +378,10 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             pageHost.bottomAnchor.constraint(equalTo: pageDocument.bottomAnchor, constant: -24),
             pageHost.centerXAnchor.constraint(equalTo: pageDocument.centerXAnchor),
             pageHost.leadingAnchor.constraint(greaterThanOrEqualTo: pageDocument.leadingAnchor,
-                                              constant: SettingsStyle.pageInset),
+                                              constant: DesignTokens.Settings.pageInset),
             pageHost.trailingAnchor.constraint(lessThanOrEqualTo: pageDocument.trailingAnchor,
-                                              constant: -SettingsStyle.pageInset),
-            pageHost.widthAnchor.constraint(lessThanOrEqualToConstant: SettingsStyle.contentMaxWidth),
+                                              constant: -DesignTokens.Settings.pageInset),
+            pageHost.widthAnchor.constraint(lessThanOrEqualToConstant: DesignTokens.Settings.contentMaxWidth),
             hostWidth
         ])
 
@@ -411,7 +411,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             sidebar.topAnchor.constraint(equalTo: content.topAnchor),
             sidebar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             sidebar.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            sidebar.widthAnchor.constraint(equalToConstant: SettingsStyle.sidebarWidth),
+            sidebar.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.sidebarWidth),
 
             contentArea.topAnchor.constraint(equalTo: content.topAnchor),
             contentArea.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
@@ -482,7 +482,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let root = NSStackView()
         root.orientation = .vertical
         root.alignment = .leading
-        root.spacing = SettingsStyle.sectionSpacing
+        root.spacing = DesignTokens.Settings.sectionSpacing
 
         micPopup = NSPopUpButton()
         micPopup.widthAnchor.constraint(equalToConstant: 240).isActive = true
@@ -652,7 +652,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 13, weight: .light))
         button.imagePosition = .imageOnly
         button.isBordered = false
-        button.contentTintColor = SettingsStyle.iconRest
+        button.contentTintColor = DesignTokens.Settings.iconRest
         button.toolTip = title
         button.setAccessibilityLabel(title)
         button.widthAnchor.constraint(equalToConstant: 24).isActive = true
@@ -691,7 +691,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let root = NSStackView()
         root.orientation = .vertical
         root.alignment = .leading
-        root.spacing = SettingsStyle.sectionSpacing
+        root.spacing = DesignTokens.Settings.sectionSpacing
 
         apiEnable.identifier = NSUserInterfaceItemIdentifier("api-enabled")
         apiImprove.identifier = NSUserInterfaceItemIdentifier("api-improve-text")
@@ -963,7 +963,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let root = NSStackView()
         root.orientation = .vertical
         root.alignment = .leading
-        root.spacing = SettingsStyle.sectionSpacing
+        root.spacing = DesignTokens.Settings.sectionSpacing
 
         let add = SettingsDataTable.iconButton("plus", "Добавить провайдера…", target: self, action: #selector(addProvider))
         providersGrid = SettingsDataTable("AI-провайдеры", columns: [
@@ -1164,7 +1164,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let root = NSStackView()
         root.orientation = .vertical
         root.alignment = .leading
-        root.spacing = SettingsStyle.sectionSpacing
+        root.spacing = DesignTokens.Settings.sectionSpacing
 
         dictationProviderPopup = NSPopUpButton()
         dictationProviderPopup.target = self
@@ -1215,7 +1215,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let root = NSStackView()
         root.orientation = .vertical
         root.alignment = .leading
-        root.spacing = SettingsStyle.sectionSpacing
+        root.spacing = DesignTokens.Settings.sectionSpacing
 
         historyEnabledCheck = NSSwitch()
         historyEnabledCheck.identifier = NSUserInterfaceItemIdentifier("history-enabled")
@@ -1298,7 +1298,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
         let detailCard = SettingsCard()
         detailCard.addRow(SettingsContentRow(detailHeader, verticalInset: 10))
-        detailCard.addRow(SettingsSeparatorView(height: 1, color: SettingsStyle.cardBorder), separated: false)
+        detailCard.addRow(SettingsSeparatorView(height: 1, color: DesignTokens.Settings.cardBorder), separated: false)
         detailCard.addRow(detailScroll, separated: false)
 
         root.addArrangedFullWidth(SettingsSection(title: "Хранение", card: storageCard))
@@ -1417,7 +1417,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         modelsStack = NSStackView()
         modelsStack.orientation = .vertical
         modelsStack.alignment = .width
-        modelsStack.spacing = SettingsStyle.sectionSpacing
+        modelsStack.spacing = DesignTokens.Settings.sectionSpacing
         return modelsStack
     }
 
@@ -1999,7 +1999,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let scroll = makeScroll(text)
         scroll.heightAnchor.constraint(equalToConstant: height).isActive = true
         card.addRow(SettingsContentRow(buttons, verticalInset: 8))
-        card.addRow(SettingsSeparatorView(height: 1, color: SettingsStyle.cardBorder), separated: false)
+        card.addRow(SettingsSeparatorView(height: 1, color: DesignTokens.Settings.cardBorder), separated: false)
         card.addRow(scroll, separated: false)
     }
 
@@ -2010,7 +2010,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.isAutomaticTextReplacementEnabled = false
-        textView.textContainerInset = NSSize(width: SettingsStyle.rowHorizontalInset, height: 8)
+        textView.textContainerInset = NSSize(width: DesignTokens.Settings.rowHorizontalInset, height: 8)
         textView.textContainer?.lineFragmentPadding = 0
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
@@ -2033,7 +2033,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let root = NSStackView()
         root.orientation = .vertical
         root.alignment = .leading
-        root.spacing = SettingsStyle.sectionSpacing
+        root.spacing = DesignTokens.Settings.sectionSpacing
 
         toggleHotkeyButton = SettingsText.secondaryButton(toggleHotkey.display,
                                                           target: self,

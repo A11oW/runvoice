@@ -6,91 +6,6 @@ import AppKit
 // секции, боковой список и нижняя панель. Все цвета семантические,
 // чтобы светлая и тёмная темы получались автоматически.
 
-enum SettingsStyle {
-    static let sidebarWidth: CGFloat = 236
-    static let contentMaxWidth: CGFloat = 700
-    static let pageInset: CGFloat = 24
-    static let sectionSpacing: CGFloat = 22
-    static let sectionTitleSpacing: CGFloat = 8
-    static let cardCornerRadius: CGFloat = 10
-    static let cardBorderWidth: CGFloat = 1
-    static let tablePanelHeight: CGFloat = 32
-    static let rowHorizontalInset: CGFloat = 16
-    static let rowVerticalInset: CGFloat = 11
-    static let controlSpacing: CGFloat = 8
-
-    static var pageBackground: NSColor {
-        NSColor(name: "SettingsPageBackground") { appearance in
-            appearance.isDark ? NSColor(srgbRed: 0.118, green: 0.118, blue: 0.122, alpha: 1)
-                              : NSColor(srgbRed: 0.984, green: 0.984, blue: 0.992, alpha: 1)
-        }
-    }
-
-    static var cardBackground: NSColor {
-        NSColor(name: "SettingsCardBackground") { appearance in
-            appearance.isDark ? NSColor(srgbRed: 0.173, green: 0.173, blue: 0.180, alpha: 1)
-                              : NSColor(srgbRed: 0.961, green: 0.961, blue: 0.969, alpha: 1)
-        }
-    }
-
-    static var cardBorder: NSColor {
-        NSColor(name: "SettingsCardBorder") { appearance in
-            appearance.isDark ? NSColor(srgbRed: 72 / 255, green: 72 / 255, blue: 79 / 255, alpha: 1)
-                              : NSColor(srgbRed: 217 / 255, green: 217 / 255, blue: 223 / 255, alpha: 1)
-        }
-    }
-
-    static var rowSeparator: NSColor {
-        NSColor(name: "SettingsRowSeparator") { appearance in
-            appearance.isDark ? NSColor(white: 1, alpha: 0.10)
-                              : NSColor(white: 0, alpha: 0.08)
-        }
-    }
-
-    static var sidebarSelection: NSColor {
-        NSColor(name: "SettingsSidebarSelection") { appearance in
-            appearance.isDark ? NSColor(white: 1, alpha: 0.17)
-                              : NSColor(white: 0, alpha: 0.11)
-        }
-    }
-
-    static var sidebarHover: NSColor {
-        NSColor(name: "SettingsSidebarHover") { appearance in
-            NSColor(white: appearance.isDark ? 1 : 0, alpha: 0.05)
-        }
-    }
-
-    static var iconHover: NSColor {
-        NSColor(name: "SettingsIconHover") { appearance in
-            NSColor(white: appearance.isDark ? 1 : 0, alpha: appearance.isDark ? 0.08 : 0.06)
-        }
-    }
-
-    static var iconRest: NSColor {
-        NSColor(srgbRed: 142 / 255, green: 142 / 255, blue: 147 / 255, alpha: 1)
-    }
-
-    static var iconActive: NSColor {
-        NSColor(name: "SettingsIconActive") { appearance in
-            appearance.isDark ? NSColor(srgbRed: 245 / 255, green: 245 / 255, blue: 247 / 255, alpha: 1)
-                              : NSColor(srgbRed: 29 / 255, green: 29 / 255, blue: 31 / 255, alpha: 1)
-        }
-    }
-
-    static var footerBackground: NSColor {
-        NSColor(name: "SettingsFooterBackground") { appearance in
-            appearance.isDark ? NSColor(srgbRed: 0.118, green: 0.118, blue: 0.122, alpha: 1)
-                              : NSColor(srgbRed: 0.984, green: 0.984, blue: 0.992, alpha: 1)
-        }
-    }
-}
-
-private extension NSAppearance {
-    var isDark: Bool {
-        bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-    }
-}
-
 // MARK: - Текст
 
 enum SettingsText {
@@ -178,10 +93,10 @@ final class SettingsCard: NSStackView {
         alignment = .leading
         spacing = 0
         wantsLayer = true
-        layer?.cornerRadius = SettingsStyle.cardCornerRadius
+        layer?.cornerRadius = DesignTokens.Settings.cardCornerRadius
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
-        layer?.borderWidth = SettingsStyle.cardBorderWidth
+        layer?.borderWidth = DesignTokens.Settings.cardBorderWidth
         applyColors()
     }
 
@@ -211,8 +126,8 @@ final class SettingsCard: NSStackView {
 
     private func applyColors() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = SettingsStyle.cardBackground.cgColor
-            layer?.borderColor = SettingsStyle.cardBorder.cgColor
+            layer?.backgroundColor = DesignTokens.Settings.cardBackground.cgColor
+            layer?.borderColor = DesignTokens.Settings.cardBorder.cgColor
         }
     }
 }
@@ -220,7 +135,7 @@ final class SettingsCard: NSStackView {
 final class SettingsSeparatorView: NSView {
     private let color: NSColor
 
-    init(height: CGFloat = 0.5, color: NSColor = SettingsStyle.rowSeparator) {
+    init(height: CGFloat = 0.5, color: NSColor = DesignTokens.Settings.rowSeparator) {
         self.color = color
         super.init(frame: .zero)
         wantsLayer = true
@@ -247,7 +162,7 @@ final class SettingsSeparatorView: NSView {
 final class SettingsIconButton: NSButton {
     private var hovered = false {
         didSet {
-            contentTintColor = hovered ? SettingsStyle.iconActive : SettingsStyle.iconRest
+            contentTintColor = hovered ? DesignTokens.Settings.iconActive : DesignTokens.Settings.iconRest
             needsDisplay = true
         }
     }
@@ -295,7 +210,7 @@ final class SettingsIconButton: NSButton {
 
     override func draw(_ dirtyRect: NSRect) {
         if hovered, isEnabled {
-            SettingsStyle.iconHover.setFill()
+            DesignTokens.Settings.iconHover.setFill()
             NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
         }
         super.draw(dirtyRect)
@@ -312,7 +227,7 @@ final class SettingsRow: NSView {
          leading: NSView? = nil,
          trailing: [NSView] = [],
          subtitleWidth: CGFloat = 430,
-         verticalInset: CGFloat = SettingsStyle.rowVerticalInset) {
+         verticalInset: CGFloat = DesignTokens.Settings.rowVerticalInset) {
         super.init(frame: .zero)
         stack.orientation = .horizontal
         stack.alignment = .centerY
@@ -322,8 +237,8 @@ final class SettingsRow: NSView {
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: topAnchor, constant: verticalInset),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -verticalInset),
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: SettingsStyle.rowHorizontalInset),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -SettingsStyle.rowHorizontalInset)
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: DesignTokens.Settings.rowHorizontalInset),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -DesignTokens.Settings.rowHorizontalInset)
         ])
 
         if let leading {
@@ -365,7 +280,7 @@ final class SettingsRow: NSView {
             let trailingStack = NSStackView(views: trailing)
             trailingStack.orientation = .horizontal
             trailingStack.alignment = .centerY
-            trailingStack.spacing = SettingsStyle.controlSpacing
+            trailingStack.spacing = DesignTokens.Settings.controlSpacing
             trailingStack.setContentHuggingPriority(.required, for: .horizontal)
             trailingStack.setContentCompressionResistancePriority(.required, for: .horizontal)
             stack.addArrangedSubview(trailingStack)
@@ -387,7 +302,7 @@ final class SettingsRow: NSView {
 final class SettingsContentRow: NSView {
     init(_ content: NSView,
          verticalInset: CGFloat = 10,
-         horizontalInset: CGFloat = SettingsStyle.rowHorizontalInset) {
+         horizontalInset: CGFloat = DesignTokens.Settings.rowHorizontalInset) {
         super.init(frame: .zero)
         content.translatesAutoresizingMaskIntoConstraints = false
         addSubview(content)
@@ -408,7 +323,7 @@ final class SettingsSection: NSStackView {
         super.init(frame: .zero)
         orientation = .vertical
         alignment = .leading
-        spacing = SettingsStyle.sectionTitleSpacing
+        spacing = DesignTokens.Settings.sectionTitleSpacing
 
         addArrangedFullWidth(SettingsText.sectionTitle(title))
         if let note {
@@ -569,8 +484,8 @@ final class SettingsSidebarItem: NSButton {
 
     private func applyBackground() {
         layer?.backgroundColor = isSelectedPage
-            ? SettingsStyle.sidebarSelection.cgColor
-            : (hovered ? SettingsStyle.sidebarHover.cgColor : NSColor.clear.cgColor)
+            ? DesignTokens.Settings.sidebarSelection.cgColor
+            : (hovered ? DesignTokens.Settings.sidebarHover.cgColor : NSColor.clear.cgColor)
         setAccessibilitySelected(isSelectedPage)
     }
 }
@@ -759,7 +674,7 @@ final class SettingsFooter: NSView {
         applyColors()
 
         separator.wantsLayer = true
-        separator.layer?.backgroundColor = SettingsStyle.rowSeparator.cgColor
+        separator.layer?.backgroundColor = DesignTokens.Settings.rowSeparator.cgColor
         separator.translatesAutoresizingMaskIntoConstraints = false
         addSubview(separator)
 
@@ -793,11 +708,11 @@ final class SettingsFooter: NSView {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         applyColors()
-        separator.layer?.backgroundColor = SettingsStyle.rowSeparator.cgColor
+        separator.layer?.backgroundColor = DesignTokens.Settings.rowSeparator.cgColor
     }
 
     private func applyColors() {
-        layer?.backgroundColor = SettingsStyle.footerBackground.cgColor
+        layer?.backgroundColor = DesignTokens.Settings.footerBackground.cgColor
     }
 }
 
@@ -820,7 +735,7 @@ private final class SettingsTableHeaderView: NSTableHeaderView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        SettingsStyle.cardBackground.setFill()
+        DesignTokens.Settings.cardBackground.setFill()
         dirtyRect.fill()
         guard let tableView else { return }
 
@@ -829,17 +744,17 @@ private final class SettingsTableHeaderView: NSTableHeaderView {
             if rect.intersects(dirtyRect) {
                 let title = column.headerCell.attributedStringValue
                 let height = ceil(title.size().height)
-                let inset = SettingsStyle.rowHorizontalInset
+                let inset = DesignTokens.Settings.rowHorizontalInset
                 let titleRect = NSRect(x: rect.minX + inset, y: floor(rect.midY - height / 2),
                                        width: rect.width - 2 * inset, height: height)
                 title.draw(with: titleRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
                 if index < tableView.numberOfColumns - 1 {
-                    SettingsStyle.rowSeparator.setFill()
+                    DesignTokens.Settings.rowSeparator.setFill()
                     NSRect(x: rect.maxX - 0.5, y: rect.minY + 5, width: 0.5, height: rect.height - 10).fill()
                 }
             }
         }
-        SettingsStyle.cardBorder.setFill()
+        DesignTokens.Settings.cardBorder.setFill()
         NSRect(x: bounds.minX, y: bounds.maxY - 1, width: bounds.width, height: 1).fill()
     }
 }
@@ -873,7 +788,7 @@ final class SettingsDataTable: NSView, NSTableViewDataSource, NSTableViewDelegat
         table.rowHeight = rowHeight
         table.intercellSpacing = .zero
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
-        table.headerView = SettingsTableHeaderView(frame: NSRect(x: 0, y: 0, width: 0, height: SettingsStyle.tablePanelHeight))
+        table.headerView = SettingsTableHeaderView(frame: NSRect(x: 0, y: 0, width: 0, height: DesignTokens.Settings.tablePanelHeight))
         for value in columns {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(value.id))
             column.title = value.title
@@ -916,8 +831,8 @@ final class SettingsDataTable: NSView, NSTableViewDataSource, NSTableViewDelegat
         if let header { card.addRow(SettingsContentRow(header, verticalInset: 6)) }
         card.addRow(scroll)
         let footerRow = SettingsContentRow(footer, verticalInset: 4)
-        footerRow.heightAnchor.constraint(greaterThanOrEqualToConstant: SettingsStyle.tablePanelHeight - 1).isActive = true
-        card.addRow(SettingsSeparatorView(height: 1, color: SettingsStyle.cardBorder), separated: false)
+        footerRow.heightAnchor.constraint(greaterThanOrEqualToConstant: DesignTokens.Settings.tablePanelHeight - 1).isActive = true
+        card.addRow(SettingsSeparatorView(height: 1, color: DesignTokens.Settings.cardBorder), separated: false)
         card.addRow(footerRow, separated: false)
         addSubview(card)
         card.translatesAutoresizingMaskIntoConstraints = false
@@ -974,7 +889,7 @@ final class SettingsDataTable: NSView, NSTableViewDataSource, NSTableViewDelegat
         let cell = NSTableCellView()
         cell.addSubview(view)
         view.translatesAutoresizingMaskIntoConstraints = false
-        let inset = SettingsStyle.rowHorizontalInset
+        let inset = DesignTokens.Settings.rowHorizontalInset
         var constraints = [view.centerYAnchor.constraint(equalTo: cell.centerYAnchor)]
         if layout != .trailing {
             constraints.append(view.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: inset))

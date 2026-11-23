@@ -3,9 +3,6 @@ import AppKit
 /// Обрезает по границам перенесённых строк. Маркер скрытого начала участвует
 /// в измерении, но не попадает в текст привязки следующей гипотезы.
 enum HUDTranscriptLayout {
-    static let font = NSFont.systemFont(ofSize: 13)
-    static let lineHeight = ceil(NSLayoutManager().defaultLineHeight(for: font))
-
     struct Snippet {
         let sourceText: String
         let lines: Int
@@ -31,7 +28,7 @@ enum HUDTranscriptLayout {
         }
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byWordWrapping
-        let attributes: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: paragraph]
+        let attributes: [NSAttributedString.Key: Any] = [.font: DesignTokens.HUDTranscript.font, .paragraphStyle: paragraph]
         let storage = NSTextStorage()
         let manager = NSLayoutManager()
         let measuredWidth = max(20, width - 4)
@@ -58,7 +55,7 @@ enum HUDTranscriptLayout {
         // слова только с начала, сохраняя конец диктовки и выбранный лимит строк.
         while renderedLines > maximumLines, !tail.isEmpty {
             if let boundary = tail.firstIndex(where: { $0.isWhitespace }),
-               (String(tail[..<boundary]) as NSString).size(withAttributes: [.font: font]).width <= measuredWidth {
+               (String(tail[..<boundary]) as NSString).size(withAttributes: [.font: DesignTokens.HUDTranscript.font]).width <= measuredWidth {
                 tail = String(tail[boundary...]).trimmingCharacters(in: .whitespacesAndNewlines)
             } else {
                 // Длинный URL/слово без пробелов: не удаляем весь последний токен.

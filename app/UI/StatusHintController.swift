@@ -4,14 +4,12 @@ import AppKit
 struct StatusHintLayout {
     let frame: NSRect
     let arrowX: CGFloat
-    static let bodyHeight: CGFloat = 42
-    static let arrowHeight: CGFloat = 7
 
     init(width: CGFloat, anchor: NSRect, visibleFrame: NSRect) {
         let width = min(width, visibleFrame.width - 16)
         let x = max(visibleFrame.minX + 8, min(anchor.midX - width / 2, visibleFrame.maxX - 8 - width))
-        frame = NSRect(x: x, y: anchor.minY - 4 - Self.bodyHeight - Self.arrowHeight,
-                       width: width, height: Self.bodyHeight + Self.arrowHeight)
+        frame = NSRect(x: x, y: anchor.minY - 4 - DesignTokens.StatusHint.bodyHeight - DesignTokens.StatusHint.arrowHeight,
+                       width: width, height: DesignTokens.StatusHint.bodyHeight + DesignTokens.StatusHint.arrowHeight)
         arrowX = max(14, min(anchor.midX - x, width - 14))
     }
 }
@@ -86,7 +84,7 @@ final class StatusHintController {
                                       anchor: anchor, visibleFrame: visibleFrame)
         panel.setFrame(layout.frame, display: false)
         hintView.arrowX = layout.arrowX
-        hintView.label.frame = NSRect(x: 16, y: (StatusHintLayout.bodyHeight - 18) / 2,
+        hintView.label.frame = NSRect(x: 16, y: (DesignTokens.StatusHint.bodyHeight - 18) / 2,
                                        width: layout.frame.width - 32, height: 18)
         panel.setAccessibilityLabel(text)
         hintView.needsDisplay = true
@@ -128,12 +126,12 @@ private final class StatusHintView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         NSColor(white: 0.035, alpha: 0.98).setFill()
-        NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: bounds.width, height: StatusHintLayout.bodyHeight),
+        NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: bounds.width, height: DesignTokens.StatusHint.bodyHeight),
                      xRadius: 12, yRadius: 12).fill()
         let arrow = NSBezierPath()
-        arrow.move(to: NSPoint(x: arrowX - 7, y: StatusHintLayout.bodyHeight - 1))
+        arrow.move(to: NSPoint(x: arrowX - 7, y: DesignTokens.StatusHint.bodyHeight - 1))
         arrow.line(to: NSPoint(x: arrowX, y: bounds.maxY))
-        arrow.line(to: NSPoint(x: arrowX + 7, y: StatusHintLayout.bodyHeight - 1))
+        arrow.line(to: NSPoint(x: arrowX + 7, y: DesignTokens.StatusHint.bodyHeight - 1))
         arrow.close()
         arrow.fill()
     }

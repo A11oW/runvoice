@@ -100,8 +100,8 @@ final class SpeechVocabularyEditor: NSView, NSTableViewDataSource, NSTableViewDe
             cell.addSubview(field)
             cell.textField = field
             NSLayoutConstraint.activate([
-                field.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: SettingsStyle.rowHorizontalInset),
-                field.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -SettingsStyle.rowHorizontalInset),
+                field.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: DesignTokens.Settings.rowHorizontalInset),
+                field.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -DesignTokens.Settings.rowHorizontalInset),
                 field.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             ])
         }
@@ -140,7 +140,7 @@ final class SpeechVocabularyEditor: NSView, NSTableViewDataSource, NSTableViewDe
         let root = NSStackView()
         root.orientation = .vertical
         root.alignment = .leading
-        root.spacing = SettingsStyle.sectionSpacing
+        root.spacing = DesignTokens.Settings.sectionSpacing
         root.translatesAutoresizingMaskIntoConstraints = false
 
         dataTable = SettingsDataTable("Словарь технических терминов",
@@ -162,7 +162,7 @@ final class SpeechVocabularyEditor: NSView, NSTableViewDataSource, NSTableViewDe
         input.isAutomaticQuoteSubstitutionEnabled = false
         input.isAutomaticDashSubstitutionEnabled = false
         input.isAutomaticSpellingCorrectionEnabled = false
-        input.textContainerInset = NSSize(width: SettingsStyle.rowHorizontalInset, height: 8)
+        input.textContainerInset = NSSize(width: DesignTokens.Settings.rowHorizontalInset, height: 8)
         input.textContainer?.lineFragmentPadding = 0
         input.isVerticallyResizable = true
         input.isHorizontallyResizable = false
@@ -195,7 +195,7 @@ final class SpeechVocabularyEditor: NSView, NSTableViewDataSource, NSTableViewDe
 
         let inputCard = SettingsCard()
         inputCard.addRow(inputScroll)
-        inputCard.addRow(SettingsSeparatorView(height: 1, color: SettingsStyle.cardBorder), separated: false)
+        inputCard.addRow(SettingsSeparatorView(height: 1, color: DesignTokens.Settings.cardBorder), separated: false)
         inputCard.addRow(SettingsContentRow(addRow, verticalInset: 8), separated: false)
 
         root.addArrangedFullWidth(SettingsSection(title: "Технические термины", note: termsNote, card: dataTable))
