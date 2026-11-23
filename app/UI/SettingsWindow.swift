@@ -967,12 +967,12 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
         let add = SettingsDataTable.iconButton("plus", "Добавить провайдера…", target: self, action: #selector(addProvider))
         providersGrid = SettingsDataTable("AI-провайдеры", columns: [
-            .init(id: "mark", title: "", width: 36, fixed: true),
-            .init(id: "name", title: "Профиль", width: 286),
-            .init(id: "type", title: "Тип", width: 125, fixed: true),
-            .init(id: "model", title: "Модель", width: 165, fixed: true),
-            .init(id: "actions", title: "", width: 60, fixed: true)
-        ], height: 190, actions: [add, removeProvidersButton], empty: "Провайдеры не добавлены")
+            .init(id: "mark", title: "", width: DesignTokens.Settings.checkColumnWidth, fixed: true),
+            .init(id: "name", title: "Профиль", width: DesignTokens.Settings.providerNameWidth),
+            .init(id: "type", title: "Тип", width: DesignTokens.Settings.providerTypeWidth, fixed: true),
+            .init(id: "model", title: "Модель", width: DesignTokens.Settings.providerModelWidth, fixed: true),
+            .init(id: "actions", title: "", width: DesignTokens.Settings.providerActionsWidth, fixed: true)
+        ], height: DesignTokens.Settings.providersTableHeight, actions: [add, removeProvidersButton], empty: "Провайдеры не добавлены")
         root.addArrangedFullWidth(SettingsSection(title: "AI-провайдеры",
                                                   note: "Используемые профили защищены. Профиль и связанный ключ удаляются после сохранения настроек.",
                                                   card: providersGrid))
@@ -1269,8 +1269,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         searchRow.alignment = .centerY
         searchRow.spacing = DesignTokens.Settings.searchRowGap
         historyGrid = SettingsDataTable("Записи истории", columns: [
-            .init(id: "date", title: "Когда", width: 135, fixed: true),
-            .init(id: "text", title: "Текст", width: 483)
+            .init(id: "date", title: "Когда", width: DesignTokens.Settings.historyDateWidth, fixed: true),
+            .init(id: "text", title: "Текст", width: DesignTokens.Settings.historyTextWidth)
         ], header: searchRow, actions: [clearHistoryButton], empty: "История пуста")
         historyTable = historyGrid.table
         historyTable.dataSource = self
@@ -1488,11 +1488,11 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             actions.append(SettingsDataTable.iconButton("plus", "Добавить внешний файл…", target: self, action: #selector(addModelFile)))
         }
         let local = SettingsDataTable("Найдены на компьютере", columns: [
-            .init(id: "active", title: "", width: 34, fixed: true),
-            .init(id: "model", title: "Модель", width: 300),
-            .init(id: "size", title: "Размер", width: 92, fixed: true, headerAlignment: .right),
-            .init(id: "actions", title: "Действия", width: 232, fixed: true, headerAlignment: .right)
-        ], rowHeight: 44, height: 157, actions: actions, empty: "Модели не найдены")
+            .init(id: "active", title: "", width: DesignTokens.Settings.activeColumnWidth, fixed: true),
+            .init(id: "model", title: "Модель", width: DesignTokens.Settings.localModelWidth),
+            .init(id: "size", title: "Размер", width: DesignTokens.Settings.modelSizeWidth, fixed: true, headerAlignment: .right),
+            .init(id: "actions", title: "Действия", width: DesignTokens.Settings.localActionsWidth, fixed: true, headerAlignment: .right)
+        ], rowHeight: DesignTokens.Settings.localTableRowHeight, height: DesignTokens.Settings.localTableHeight, actions: actions, empty: "Модели не найдены")
         local.showRows(whisper ? found.map(whisperModelCells) : installed.map(fluidModelCells))
         addSection(SettingsSection(title: "Найдены на компьютере", card: local))
         if whisper, !selectedModelPath.isEmpty, WhisperModelStore.file(at: selectedModelPath) == nil {
@@ -1502,11 +1502,11 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         }
 
         let catalog = SettingsDataTable("Скачивание", columns: [
-            .init(id: "model", title: "Модель", width: 340),
-            .init(id: "size", title: "Размер", width: 92, fixed: true, headerAlignment: .right),
-            .init(id: "status", title: "Состояние", width: 181, fixed: true),
-            .init(id: "actions", title: "Действия", width: 96, fixed: true, headerAlignment: .right)
-        ], rowHeight: 52, height: 182, empty: "Все совместимые модели скачаны")
+            .init(id: "model", title: "Модель", width: DesignTokens.Settings.catalogModelWidth),
+            .init(id: "size", title: "Размер", width: DesignTokens.Settings.modelSizeWidth, fixed: true, headerAlignment: .right),
+            .init(id: "status", title: "Состояние", width: DesignTokens.Settings.catalogStatusWidth, fixed: true),
+            .init(id: "actions", title: "Действия", width: DesignTokens.Settings.catalogActionsWidth, fixed: true, headerAlignment: .right)
+        ], rowHeight: DesignTokens.Settings.catalogTableRowHeight, height: DesignTokens.Settings.catalogTableHeight, empty: "Все совместимые модели скачаны")
         if whisper {
             let names = Set(found.map(\.fileName))
             let missing = WhisperModelCatalog.models.filter { downloads[$0.id] != nil || !names.contains($0.fileName) }

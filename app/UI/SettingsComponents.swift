@@ -776,7 +776,7 @@ final class SettingsDataTable: NSView, NSTableViewDataSource, NSTableViewDelegat
     private let scroll = NSScrollView()
     private var rows: [[NSView]] = []
 
-    init(_ title: String, columns: [Column], rowHeight: CGFloat = 28, height: CGFloat = 220,
+    init(_ title: String, columns: [Column], rowHeight: CGFloat = DesignTokens.Settings.tableRowHeight, height: CGFloat = DesignTokens.Settings.tableDefaultHeight,
          header: NSView? = nil, actions: [NSButton] = [], empty: String = "Нет записей") {
         super.init(frame: .zero)
         table.setAccessibilityLabel(title)

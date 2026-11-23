@@ -144,8 +144,8 @@ final class SpeechVocabularyEditor: NSView, NSTableViewDataSource, NSTableViewDe
         root.translatesAutoresizingMaskIntoConstraints = false
 
         dataTable = SettingsDataTable("Словарь технических терминов",
-                                     columns: [.init(id: "mark", title: "", width: 36, fixed: true),
-                                               .init(id: "term", title: "Термин", width: 580)],
+                                     columns: [.init(id: "mark", title: "", width: DesignTokens.Settings.checkColumnWidth, fixed: true),
+                                               .init(id: "term", title: "Термин", width: DesignTokens.Settings.vocabularyTermWidth)],
                                      actions: [removeButton], empty: "Нет терминов")
         table.delegate = self
         table.dataSource = self
