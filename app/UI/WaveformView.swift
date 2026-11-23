@@ -39,7 +39,7 @@ final class WaveformView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor(white: 1, alpha: 0.88).setFill()
+        NSColor(white: 1, alpha: DesignTokens.Color.hudSpectrumAlpha).setFill()
         let step = bounds.width / CGFloat(WaveformLevels.count)
         let barWidth = min(2, max(1, step - 1.5))
         for (index, level) in current.levels.enumerated() {

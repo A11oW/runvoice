@@ -7,6 +7,28 @@ import AppKit
 // адаптируются к теме через NSColor(name:).
 
 enum DesignTokens {
+    enum Color {
+        static let hudBackground = NSColor(calibratedWhite: 0.055, alpha: 0.98)
+        static let hintBackground = NSColor(white: 0.035, alpha: 0.98)
+        static let hudTranscriptAlpha: CGFloat = 0.88
+        static let hudSpectrumAlpha: CGFloat = 0.88
+        static let hudSecondaryAlpha: CGFloat = 0.64
+        static let hudTimerAlpha: CGFloat = 0.82
+        static let hudNeutralAccentAlpha: CGFloat = 0.9
+        static let hudRecordRed = NSColor(srgbRed: 0.91, green: 0.26, blue: 0.24, alpha: 1)
+        static let hudStopAlpha: CGFloat = 1
+        static let hudStopHoverAlpha: CGFloat = 0.8
+        static let hudPauseFill = NSColor(white: 0.23, alpha: 1)
+        static let spinnerMinAlpha: CGFloat = 0.15
+        static let spinnerAlphaRange: CGFloat = 0.8
+        static let auraMinAlpha: CGFloat = 0.16
+        static let auraAlphaRange: CGFloat = 0.28
+        static let samplePanelMeterFill = NSColor(white: 0.07, alpha: 1)
+        static let transcribeNeutralAlpha: CGFloat = 0.65
+        static let transcribeWarningAlpha: CGFloat = 0.16
+        static let dropHighlightAlpha: CGFloat = 0.08
+    }
+
     enum Typography {
         static let pageTitle = NSFont.systemFont(ofSize: 22, weight: .semibold)
         static let pageSubtitle = NSFont.systemFont(ofSize: 12.5)

@@ -86,7 +86,7 @@ final class AudioSamplePanel: NSWindowController, NSWindowDelegate {
         let meter = NSBox()
         meter.boxType = .custom
         meter.borderWidth = 0
-        meter.fillColor = NSColor(white: 0.07, alpha: 1)
+        meter.fillColor = DesignTokens.Color.samplePanelMeterFill
         meter.cornerRadius = DesignTokens.SamplePanel.meterRadius
         meter.contentViewMargins = DesignTokens.SamplePanel.meterMargins
         meter.contentView = waveform

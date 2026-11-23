@@ -240,7 +240,7 @@ final class HUDController {
                                               attributes: [.font: DesignTokens.HUD.titleFont, .foregroundColor: NSColor.white])
         if let delivery = content.delivery {
             let suffix = " · \(delivery.words)"
-            title.addAttribute(.foregroundColor, value: NSColor(white: 1, alpha: 0.64),
+            title.addAttribute(.foregroundColor, value: NSColor(white: 1, alpha: DesignTokens.Color.hudSecondaryAlpha),
                                range: NSRange(location: title.length - suffix.utf16.count, length: suffix.utf16.count))
         }
         label.attributedStringValue = title
@@ -426,13 +426,13 @@ final class HUDController {
         transcriptLabel.font = DesignTokens.HUDTranscript.font
         transcriptLabel.maximumNumberOfLines = previewOptions.lineCount
         transcriptLabel.lineBreakMode = .byWordWrapping
-        transcriptLabel.textColor = NSColor(white: 1, alpha: 0.88)
+        transcriptLabel.textColor = NSColor(white: 1, alpha: DesignTokens.Color.hudTranscriptAlpha)
         transcriptLabel.isHidden = true
 
         timerLabel = NSTextField(labelWithString: "")
         timerLabel.frame = NSRect(x: 50, y: 8, width: 44, height: 12)
         timerLabel.font = DesignTokens.HUD.timerFont
-        timerLabel.textColor = NSColor(white: 1, alpha: 0.82)
+        timerLabel.textColor = NSColor(white: 1, alpha: DesignTokens.Color.hudTimerAlpha)
         timerLabel.isHidden = true
 
         waveform = WaveformView(frame: .zero)
@@ -441,7 +441,7 @@ final class HUDController {
         pauseLabel = NSTextField(labelWithString: "Пауза")
         pauseLabel.isHidden = true
         pauseLabel.font = DesignTokens.HUD.titleFont
-        pauseLabel.textColor = NSColor(white: 1, alpha: 0.64)
+        pauseLabel.textColor = NSColor(white: 1, alpha: DesignTokens.Color.hudSecondaryAlpha)
         pauseLabel.alignment = .right
 
         spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -562,7 +562,7 @@ final class HUDController {
 
     private func accentColor(_ accent: HUDContent.Accent) -> NSColor {
         switch accent {
-        case .neutral: return NSColor(white: 1, alpha: 0.9)
+        case .neutral: return NSColor(white: 1, alpha: DesignTokens.Color.hudNeutralAccentAlpha)
         case .success: return .systemGreen
         case .info: return .systemBlue
         case .warning: return .systemOrange
@@ -609,7 +609,6 @@ private final class HUDActionButton: NSButton {
     private var auraFrame: TimeInterval = 0
     private var morph: CGFloat = 0
     private var morphTimer: Timer?
-    private static let red = NSColor(srgbRed: 0.91, green: 0.26, blue: 0.24, alpha: 1)
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -703,22 +702,22 @@ private final class HUDActionButton: NSButton {
                           pulsePhase: CGFloat? = nil, audioLevel: CGFloat = 0,
                           morph: CGFloat? = nil, auraEnabled: Bool = true) {
         if style == .stop {
-            NSColor(white: 1, alpha: hovering ? 0.8 : 1).setFill()
+            NSColor(white: 1, alpha: hovering ? DesignTokens.Color.hudStopHoverAlpha : DesignTokens.Color.hudStopAlpha).setFill()
             let square = circle(in: rect, diameter: 10)
             NSBezierPath(roundedRect: square, xRadius: 1.5, yRadius: 1.5).fill()
             return
         }
-        NSColor(white: 0.23, alpha: 1).setFill()
+        DesignTokens.Color.hudPauseFill.setFill()
         NSBezierPath(ovalIn: circle(in: rect, diameter: DesignTokens.HUD.recordingButtonDiameter)).fill()
         if style == .recording && auraEnabled {
             let strength = min(1, max(0, audioLevel))
             let diameter = DesignTokens.HUD.recordingGlyphSize + 1
                 + (DesignTokens.HUD.recordingButtonDiameter - DesignTokens.HUD.recordingGlyphSize - 1.5) * strength
-            red.withAlphaComponent(0.16 + 0.28 * strength).setFill()
+            DesignTokens.Color.hudRecordRed.withAlphaComponent(DesignTokens.Color.auraMinAlpha + DesignTokens.Color.auraAlphaRange * strength).setFill()
             NSBezierPath(ovalIn: circle(in: rect, diameter: diameter)).fill()
         }
         let progress = min(1, max(0, morph ?? (style == .paused || hovering ? 1 : 0)))
-        red.setFill()
+        DesignTokens.Color.hudRecordRed.setFill()
         // Две половины одного круга плавно сужаются в штрихи; разрыва формы нет.
         for right in [false, true] {
             let width: CGFloat = 4 - 2 * progress
@@ -750,7 +749,7 @@ private final class HUDActionButton: NSButton {
             path.closeSubpath()
             if let context = NSGraphicsContext.current?.cgContext {
                 context.addPath(path)
-                context.setFillColor(red.cgColor)
+                context.setFillColor(DesignTokens.Color.hudRecordRed.cgColor)
                 context.fillPath()
             }
         }

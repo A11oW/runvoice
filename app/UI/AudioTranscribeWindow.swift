@@ -1373,11 +1373,11 @@ final class BadgeView: NSView {
         case .neutral:
             label.textColor = .secondaryLabelColor
             layer?.backgroundColor = NSColor.controlBackgroundColor
-                .withAlphaComponent(0.65).cgColor
+                .withAlphaComponent(DesignTokens.Color.transcribeNeutralAlpha).cgColor
         case .warning:
             label.textColor = .systemOrange
             layer?.backgroundColor = NSColor.systemOrange
-                .withAlphaComponent(0.16).cgColor
+                .withAlphaComponent(DesignTokens.Color.transcribeWarningAlpha).cgColor
         }
         invalidateIntrinsicContentSize()
     }
@@ -1422,7 +1422,7 @@ final class AudioDropView: NSView {
         let rect = bounds.insetBy(dx: DesignTokens.Transcribe.highlightInset, dy: DesignTokens.Transcribe.highlightInset)
         let path = NSBezierPath(roundedRect: rect, xRadius: DesignTokens.Transcribe.highlightRadius, yRadius: DesignTokens.Transcribe.highlightRadius)
         if highlighted {
-            NSColor.controlAccentColor.withAlphaComponent(0.08).setFill()
+            NSColor.controlAccentColor.withAlphaComponent(DesignTokens.Color.dropHighlightAlpha).setFill()
             path.fill()
         }
         path.lineWidth = 1.5

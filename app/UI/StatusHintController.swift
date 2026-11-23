@@ -125,7 +125,7 @@ private final class StatusHintView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { bounds.contains(point) ? self : nil }
 
     override func draw(_ dirtyRect: NSRect) {
-        NSColor(white: 0.035, alpha: 0.98).setFill()
+        DesignTokens.Color.hintBackground.setFill()
         NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: bounds.width, height: DesignTokens.StatusHint.bodyHeight),
                      xRadius: DesignTokens.StatusHint.cornerRadius, yRadius: DesignTokens.StatusHint.cornerRadius).fill()
         let arrow = NSBezierPath()

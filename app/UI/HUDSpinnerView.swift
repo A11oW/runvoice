@@ -28,7 +28,7 @@ final class HUDSpinnerView: NSView {
         let radius = max(0, min(bounds.width, bounds.height) / 2 - 1)
         for index in 0..<12 {
             let age = (index - phase + 12) % 12
-            NSColor(white: 1, alpha: 0.15 + 0.8 * CGFloat(12 - age) / 12).setStroke()
+            NSColor(white: 1, alpha: DesignTokens.Color.spinnerMinAlpha + DesignTokens.Color.spinnerAlphaRange * CGFloat(12 - age) / 12).setStroke()
             let angle = CGFloat.pi / 2 - CGFloat(index) * 2 * .pi / 12
             let path = NSBezierPath()
             path.lineWidth = 1.5

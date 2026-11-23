@@ -7,7 +7,7 @@ final class BubbleView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let path = NSBezierPath(roundedRect: bounds, xRadius: corner, yRadius: corner)
-        NSColor(calibratedWhite: 0.055, alpha: 0.98).setFill()
+        DesignTokens.Color.hudBackground.setFill()
         path.fill()
     }
 }
