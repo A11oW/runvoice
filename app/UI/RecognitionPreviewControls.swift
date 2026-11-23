@@ -4,7 +4,7 @@ final class RecognitionPreviewControls: NSStackView, NSTextFieldDelegate {
     private let enabledSwitch = NSSwitch()
     private let countField = NSTextField(string: "3")
     private let countStepper = NSStepper()
-    private let countLabel = SettingsText.rowSubtitle("Количество строк", width: 220)
+    private let countLabel = SettingsText.rowSubtitle("Количество строк", width: DesignTokens.Settings.previewCountLabelWidth)
 
     var options: RecognitionPreview {
         get { RecognitionPreview(enabled: enabledSwitch.state == .on, lineCount: Int(countField.stringValue) ?? RecognitionPreview.defaultLineCount) }
@@ -22,7 +22,7 @@ final class RecognitionPreviewControls: NSStackView, NSTextFieldDelegate {
         super.init(frame: .zero)
         orientation = .vertical
         alignment = .width
-        spacing = 10
+        spacing = DesignTokens.Settings.previewControlsGap
 
         enabledSwitch.identifier = NSUserInterfaceItemIdentifier("preview-enabled")
         enabledSwitch.target = self
@@ -36,12 +36,12 @@ final class RecognitionPreviewControls: NSStackView, NSTextFieldDelegate {
         let header = NSStackView(views: [title, spacer, enabledSwitch])
         header.orientation = .horizontal
         header.alignment = .centerY
-        header.spacing = 8
+        header.spacing = DesignTokens.Settings.previewHeaderGap
 
         countField.identifier = NSUserInterfaceItemIdentifier("preview-lines")
         countField.setAccessibilityLabel(countLabel.stringValue)
         countField.delegate = self
-        countField.widthAnchor.constraint(equalToConstant: 46).isActive = true
+        countField.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.countFieldWidth).isActive = true
         let formatter = NumberFormatter()
         formatter.numberStyle = .none
         formatter.allowsFloats = false
@@ -60,7 +60,7 @@ final class RecognitionPreviewControls: NSStackView, NSTextFieldDelegate {
         range.font = .systemFont(ofSize: 11)
         let row = NSStackView(views: [countLabel, countField, countStepper, range, NSView()])
         row.orientation = .horizontal
-        row.spacing = 8
+        row.spacing = DesignTokens.Settings.previewRowGap
         row.alignment = .centerY
         row.arrangedSubviews.last?.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
 

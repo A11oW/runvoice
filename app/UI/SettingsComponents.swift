@@ -40,7 +40,7 @@ enum SettingsText {
         return field
     }
 
-    static func rowSubtitle(_ text: String, width: CGFloat = 430) -> NSTextField {
+    static func rowSubtitle(_ text: String, width: CGFloat = DesignTokens.Settings.subtitleWidth) -> NSTextField {
         let field = NSTextField(wrappingLabelWithString: text)
         field.font = .systemFont(ofSize: 11.5)
         field.textColor = .secondaryLabelColor
@@ -50,7 +50,7 @@ enum SettingsText {
         return field
     }
 
-    static func footnote(_ text: String, width: CGFloat = 660, warning: Bool = false) -> NSTextField {
+    static func footnote(_ text: String, width: CGFloat = DesignTokens.Settings.footnoteWidth, warning: Bool = false) -> NSTextField {
         let field = NSTextField(wrappingLabelWithString: text)
         field.font = .systemFont(ofSize: 11)
         field.textColor = warning ? .systemOrange : .secondaryLabelColor
@@ -135,7 +135,7 @@ final class SettingsCard: NSStackView {
 final class SettingsSeparatorView: NSView {
     private let color: NSColor
 
-    init(height: CGFloat = 0.5, color: NSColor = DesignTokens.Settings.rowSeparator) {
+    init(height: CGFloat = DesignTokens.Settings.hairline, color: NSColor = DesignTokens.Settings.rowSeparator) {
         self.color = color
         super.init(frame: .zero)
         wantsLayer = true
@@ -211,7 +211,7 @@ final class SettingsIconButton: NSButton {
     override func draw(_ dirtyRect: NSRect) {
         if hovered, isEnabled {
             DesignTokens.Settings.iconHover.setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
+            NSBezierPath(roundedRect: bounds, xRadius: DesignTokens.Settings.hoverRadius, yRadius: DesignTokens.Settings.hoverRadius).fill()
         }
         super.draw(dirtyRect)
     }
@@ -226,12 +226,12 @@ final class SettingsRow: NSView {
          subtitleView: NSView? = nil,
          leading: NSView? = nil,
          trailing: [NSView] = [],
-         subtitleWidth: CGFloat = 430,
+         subtitleWidth: CGFloat = DesignTokens.Settings.subtitleWidth,
          verticalInset: CGFloat = DesignTokens.Settings.rowVerticalInset) {
         super.init(frame: .zero)
         stack.orientation = .horizontal
         stack.alignment = .centerY
-        stack.spacing = 14
+        stack.spacing = DesignTokens.Settings.rowControlGap
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         NSLayoutConstraint.activate([
@@ -249,7 +249,7 @@ final class SettingsRow: NSView {
         let textStack = NSStackView()
         textStack.orientation = .vertical
         textStack.alignment = .leading
-        textStack.spacing = 2
+        textStack.spacing = DesignTokens.Settings.rowTextGap
         textStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
         textStack.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
@@ -301,7 +301,7 @@ final class SettingsRow: NSView {
 /// Строка с произвольным содержимым (например, полем промпта или загрузкой).
 final class SettingsContentRow: NSView {
     init(_ content: NSView,
-         verticalInset: CGFloat = 10,
+         verticalInset: CGFloat = DesignTokens.Settings.contentRowInset,
          horizontalInset: CGFloat = DesignTokens.Settings.rowHorizontalInset) {
         super.init(frame: .zero)
         content.translatesAutoresizingMaskIntoConstraints = false
@@ -348,12 +348,12 @@ final class SettingsDisclosure: NSStackView {
         super.init(frame: .zero)
         orientation = .vertical
         alignment = .leading
-        spacing = 8
+        spacing = DesignTokens.Settings.disclosureGap
 
         chevron.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
         chevron.contentTintColor = .secondaryLabelColor
         chevron.translatesAutoresizingMaskIntoConstraints = false
-        chevron.widthAnchor.constraint(equalToConstant: 10).isActive = true
+        chevron.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.chevronWidth).isActive = true
 
         toggle.title = title
         toggle.isBordered = false
@@ -365,12 +365,12 @@ final class SettingsDisclosure: NSStackView {
         let header = NSStackView(views: [chevron, toggle])
         header.orientation = .horizontal
         header.alignment = .centerY
-        header.spacing = 6
+        header.spacing = DesignTokens.Settings.disclosureHeaderGap
         addArrangedFullWidth(header)
 
         content.orientation = .vertical
         content.alignment = .leading
-        content.spacing = 8
+        content.spacing = DesignTokens.Settings.disclosureContentGap
         views.forEach { content.addArrangedFullWidth($0) }
         content.isHidden = true
         addArrangedFullWidth(content)
@@ -412,10 +412,10 @@ final class SettingsSidebarItem: NSButton {
         imageScaling = .scaleProportionallyDown
         contentTintColor = .labelColor
         translatesAutoresizingMaskIntoConstraints = false
-        heightAnchor.constraint(equalToConstant: 30).isActive = true
+        heightAnchor.constraint(equalToConstant: DesignTokens.Settings.sidebarItemHeight).isActive = true
         focusRingType = .exterior
         wantsLayer = true
-        layer?.cornerRadius = 7
+        layer?.cornerRadius = DesignTokens.Settings.sidebarItemRadius
         layer?.cornerCurve = .continuous
         setAccessibilityLabel(title)
         setAccessibilityRole(.radioButton)
@@ -434,11 +434,11 @@ final class SettingsSidebarItem: NSButton {
             color.setFill()
             let square = NSRect(x: rect.minX + leading, y: rect.minY,
                                 width: iconSize, height: iconSize)
-            NSBezierPath(roundedRect: square, xRadius: 5, yRadius: 5).fill()
+            NSBezierPath(roundedRect: square, xRadius: DesignTokens.Settings.iconRadius, yRadius: DesignTokens.Settings.iconRadius).fill()
             if let glyph = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
                 .withSymbolConfiguration(NSImage.SymbolConfiguration(paletteColors: [.white])) {
                 glyph.isTemplate = false
-                glyph.draw(in: NSRect(x: square.minX + 4, y: square.minY + 4, width: 12, height: 12))
+                glyph.draw(in: NSRect(x: square.minX + DesignTokens.Settings.glyphInset, y: square.minY + DesignTokens.Settings.glyphInset, width: DesignTokens.Settings.glyphSize, height: DesignTokens.Settings.glyphSize))
             }
             return true
         }
@@ -538,7 +538,7 @@ final class SettingsSidebar: NSView {
 
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 3
+        stack.spacing = DesignTokens.Settings.sidebarListGap
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
 
@@ -548,18 +548,18 @@ final class SettingsSidebar: NSView {
         addSubview(emptyLabel)
 
         NSLayoutConstraint.activate([
-            search.topAnchor.constraint(equalTo: topAnchor, constant: 14),
-            search.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            search.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
-            search.heightAnchor.constraint(equalToConstant: 32),
+            search.topAnchor.constraint(equalTo: topAnchor, constant: DesignTokens.Settings.sidebarSearchTop),
+            search.leadingAnchor.constraint(equalTo: leadingAnchor, constant: DesignTokens.Settings.sidebarSideInset),
+            search.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -DesignTokens.Settings.sidebarSideInset),
+            search.heightAnchor.constraint(equalToConstant: DesignTokens.Settings.sidebarSearchHeight),
 
-            stack.topAnchor.constraint(equalTo: search.bottomAnchor, constant: 14),
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            stack.topAnchor.constraint(equalTo: search.bottomAnchor, constant: DesignTokens.Settings.sidebarListTop),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: DesignTokens.Settings.sidebarSideInset),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -DesignTokens.Settings.sidebarSideInset),
 
-            emptyLabel.topAnchor.constraint(equalTo: stack.bottomAnchor, constant: 10),
-            emptyLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            emptyLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16)
+            emptyLabel.topAnchor.constraint(equalTo: stack.bottomAnchor, constant: DesignTokens.Settings.sidebarEmptyTop),
+            emptyLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: DesignTokens.Settings.sidebarEmptySide),
+            emptyLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -DesignTokens.Settings.sidebarEmptySide)
         ])
 
         addGroup(title: "ОБЩИЕ", items: [
@@ -604,7 +604,7 @@ final class SettingsSidebar: NSView {
         // Отступ между группами.
         let spacer = NSView()
         spacer.translatesAutoresizingMaskIntoConstraints = false
-        spacer.heightAnchor.constraint(equalToConstant: 9).isActive = true
+        spacer.heightAnchor.constraint(equalToConstant: DesignTokens.Settings.sidebarSpacer).isActive = true
         stack.addArrangedSubview(spacer)
         groups.append(Group(title: title, label: label, items: groupItems))
     }
@@ -685,8 +685,8 @@ final class SettingsFooter: NSView {
         let stack = NSStackView(views: [resetButton, dirtyLabel, NSView(), cancelButton, saveButton])
         stack.orientation = .horizontal
         stack.alignment = .centerY
-        stack.spacing = 10
-        stack.setCustomSpacing(14, after: resetButton)
+        stack.spacing = DesignTokens.Settings.footerGap
+        stack.setCustomSpacing(DesignTokens.Settings.footerResetGap, after: resetButton)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         (stack.arrangedSubviews[2]).setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
@@ -695,10 +695,10 @@ final class SettingsFooter: NSView {
             separator.topAnchor.constraint(equalTo: topAnchor),
             separator.leadingAnchor.constraint(equalTo: leadingAnchor),
             separator.trailingAnchor.constraint(equalTo: trailingAnchor),
-            separator.heightAnchor.constraint(equalToConstant: 0.5),
+            separator.heightAnchor.constraint(equalToConstant: DesignTokens.Settings.hairline),
 
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 20),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -20),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: DesignTokens.Settings.footerSide),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -DesignTokens.Settings.footerSide),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
     }
@@ -750,12 +750,12 @@ private final class SettingsTableHeaderView: NSTableHeaderView {
                 title.draw(with: titleRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
                 if index < tableView.numberOfColumns - 1 {
                     DesignTokens.Settings.rowSeparator.setFill()
-                    NSRect(x: rect.maxX - 0.5, y: rect.minY + 5, width: 0.5, height: rect.height - 10).fill()
+                    NSRect(x: rect.maxX - DesignTokens.Settings.dividerWidth, y: rect.minY + DesignTokens.Settings.dividerInset, width: DesignTokens.Settings.dividerWidth, height: rect.height - DesignTokens.Settings.dividerTrim).fill()
                 }
             }
         }
         DesignTokens.Settings.cardBorder.setFill()
-        NSRect(x: bounds.minX, y: bounds.maxY - 1, width: bounds.width, height: 1).fill()
+        NSRect(x: bounds.minX, y: bounds.maxY - DesignTokens.Settings.ruleThickness, width: bounds.width, height: DesignTokens.Settings.ruleThickness).fill()
     }
 }
 
@@ -815,8 +815,8 @@ final class SettingsDataTable: NSView, NSTableViewDataSource, NSTableViewDelegat
         NSLayoutConstraint.activate([
             emptyLabel.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
             emptyLabel.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
-            emptyLabel.leadingAnchor.constraint(greaterThanOrEqualTo: scroll.leadingAnchor, constant: 8),
-            emptyLabel.trailingAnchor.constraint(lessThanOrEqualTo: scroll.trailingAnchor, constant: -8)
+            emptyLabel.leadingAnchor.constraint(greaterThanOrEqualTo: scroll.leadingAnchor, constant: DesignTokens.Settings.tableEmptyInset),
+            emptyLabel.trailingAnchor.constraint(lessThanOrEqualTo: scroll.trailingAnchor, constant: -DesignTokens.Settings.tableEmptyInset)
         ])
 
         count.font = .systemFont(ofSize: 11)
@@ -826,13 +826,13 @@ final class SettingsDataTable: NSView, NSTableViewDataSource, NSTableViewDelegat
         spacer.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(1), for: .horizontal)
         let footer = NSStackView(views: actions + [spacer, count])
         footer.alignment = .centerY
-        footer.spacing = 7
+        footer.spacing = DesignTokens.Settings.tableFooterGap
         let card = SettingsCard()
-        if let header { card.addRow(SettingsContentRow(header, verticalInset: 6)) }
+        if let header { card.addRow(SettingsContentRow(header, verticalInset: DesignTokens.Settings.headerRowInset)) }
         card.addRow(scroll)
-        let footerRow = SettingsContentRow(footer, verticalInset: 4)
-        footerRow.heightAnchor.constraint(greaterThanOrEqualToConstant: DesignTokens.Settings.tablePanelHeight - 1).isActive = true
-        card.addRow(SettingsSeparatorView(height: 1, color: DesignTokens.Settings.cardBorder), separated: false)
+        let footerRow = SettingsContentRow(footer, verticalInset: DesignTokens.Settings.footerRowInset)
+        footerRow.heightAnchor.constraint(greaterThanOrEqualToConstant: DesignTokens.Settings.tablePanelHeight - DesignTokens.Settings.ruleThickness).isActive = true
+        card.addRow(SettingsSeparatorView(height: DesignTokens.Settings.ruleThickness, color: DesignTokens.Settings.cardBorder), separated: false)
         card.addRow(footerRow, separated: false)
         addSubview(card)
         card.translatesAutoresizingMaskIntoConstraints = false
@@ -881,7 +881,7 @@ final class SettingsDataTable: NSView, NSTableViewDataSource, NSTableViewDelegat
         button.controlSize = .small
         button.toolTip = title
         button.setAccessibilityLabel(title)
-        button.widthAnchor.constraint(equalToConstant: 28).isActive = true
+        button.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.iconButtonWidth).isActive = true
         return button
     }
 

@@ -40,7 +40,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let storageTotalLabel = SettingsText.rowTitle("—")
     private let storageStatus = SettingsText.footnote("")
     private lazy var storageStatusRow: NSView = {
-        let content = SettingsContentRow(storageStatus, verticalInset: 8)
+        let content = SettingsContentRow(storageStatus, verticalInset: DesignTokens.Settings.statusRowInset)
         let stack = NSStackView(views: [SettingsSeparatorView(), content])
         stack.orientation = .vertical
         stack.alignment = .width
@@ -325,7 +325,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         guard let group, let document = pageDocument else { return }
         let rect = group.convert(group.bounds, to: document)
         let maxY = max(0, document.bounds.height - pageScroll.contentView.bounds.height)
-        let y = min(max(0, rect.minY - 24), maxY)
+        let y = min(max(0, rect.minY - DesignTokens.Settings.scrollSectionOffset), maxY)
         pageScroll.contentView.scroll(to: NSPoint(x: 0, y: y))
         pageScroll.reflectScrolledClipView(pageScroll.contentView)
     }
@@ -374,8 +374,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         hostWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
             pageDocument.widthAnchor.constraint(equalTo: pageScroll.contentView.widthAnchor),
-            pageHost.topAnchor.constraint(equalTo: pageDocument.topAnchor, constant: 8),
-            pageHost.bottomAnchor.constraint(equalTo: pageDocument.bottomAnchor, constant: -24),
+            pageHost.topAnchor.constraint(equalTo: pageDocument.topAnchor, constant: DesignTokens.Settings.pageContentTop),
+            pageHost.bottomAnchor.constraint(equalTo: pageDocument.bottomAnchor, constant: -DesignTokens.Settings.pageInset),
             pageHost.centerXAnchor.constraint(equalTo: pageDocument.centerXAnchor),
             pageHost.leadingAnchor.constraint(greaterThanOrEqualTo: pageDocument.leadingAnchor,
                                               constant: DesignTokens.Settings.pageInset),
@@ -418,7 +418,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             contentArea.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             contentArea.bottomAnchor.constraint(equalTo: content.bottomAnchor),
 
-            headerHost.topAnchor.constraint(equalTo: contentArea.topAnchor, constant: 22),
+            headerHost.topAnchor.constraint(equalTo: contentArea.topAnchor, constant: DesignTokens.Settings.headerTop),
             headerHost.centerXAnchor.constraint(equalTo: contentArea.centerXAnchor),
             headerHost.widthAnchor.constraint(equalTo: pageHost.widthAnchor),
 
@@ -426,12 +426,12 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             pageTitleLabel.leadingAnchor.constraint(equalTo: headerHost.leadingAnchor),
             pageTitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: headerHost.trailingAnchor),
 
-            pageSubtitleLabel.topAnchor.constraint(equalTo: pageTitleLabel.bottomAnchor, constant: 3),
+            pageSubtitleLabel.topAnchor.constraint(equalTo: pageTitleLabel.bottomAnchor, constant: DesignTokens.Settings.titleSubtitleGap),
             pageSubtitleLabel.leadingAnchor.constraint(equalTo: pageTitleLabel.leadingAnchor),
             pageSubtitleLabel.trailingAnchor.constraint(lessThanOrEqualTo: headerHost.trailingAnchor),
             pageSubtitleLabel.bottomAnchor.constraint(equalTo: headerHost.bottomAnchor),
 
-            pageScroll.topAnchor.constraint(equalTo: pageSubtitleLabel.bottomAnchor, constant: 10),
+            pageScroll.topAnchor.constraint(equalTo: pageSubtitleLabel.bottomAnchor, constant: DesignTokens.Settings.subtitleToScroll),
             pageScroll.leadingAnchor.constraint(equalTo: contentArea.leadingAnchor),
             pageScroll.trailingAnchor.constraint(equalTo: contentArea.trailingAnchor),
             pageScroll.bottomAnchor.constraint(equalTo: footer.topAnchor),
@@ -439,10 +439,10 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             footer.leadingAnchor.constraint(equalTo: contentArea.leadingAnchor),
             footer.trailingAnchor.constraint(equalTo: contentArea.trailingAnchor),
             footer.bottomAnchor.constraint(equalTo: contentArea.bottomAnchor),
-            footer.heightAnchor.constraint(equalToConstant: 52),
+            footer.heightAnchor.constraint(equalToConstant: DesignTokens.Settings.footerHeight),
 
-            versionLabel.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 18),
-            versionLabel.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -12)
+            versionLabel.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: DesignTokens.Settings.versionLeading),
+            versionLabel.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -DesignTokens.Settings.versionBottom)
         ])
 
         pages["general"] = buildGeneral()
@@ -485,7 +485,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         root.spacing = DesignTokens.Settings.sectionSpacing
 
         micPopup = NSPopUpButton()
-        micPopup.widthAnchor.constraint(equalToConstant: 240).isActive = true
+        micPopup.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.micPopupWidth).isActive = true
         micTestButton = SettingsText.secondaryButton("Проверить", target: self, action: #selector(testMicrophone))
         micTestLabel = SettingsText.footnote("")
         micTestLabel.lineBreakMode = .byTruncatingTail
@@ -495,8 +495,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         micCard.addRow(SettingsRow(title: "Микрофон",
                                    subtitle: "Устройство, с которого записывается диктовка.",
                                    trailing: [micPopup, micTestButton],
-                                   subtitleWidth: 290))
-        let micTestRow = SettingsContentRow(micTestLabel, verticalInset: 6)
+                                   subtitleWidth: DesignTokens.Settings.micSubtitleWidth))
+        let micTestRow = SettingsContentRow(micTestLabel, verticalInset: DesignTokens.Settings.micTestRowInset)
         micTestRow.isHidden = micTestLabel.stringValue.isEmpty
         self.micTestRow = micTestRow
         micCard.addRow(micTestRow)
@@ -519,7 +519,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
                                       subtitleView: launchNote,
                                       trailing: [launchCheck]))
 
-        accessLabel = SettingsText.rowSubtitle("", width: 130)
+        accessLabel = SettingsText.rowSubtitle("", width: DesignTokens.Settings.accessLabelWidth)
         accessLabel.alignment = .right
         accessButton = SettingsText.secondaryButton("Открыть настройки",
                                                     target: self,
@@ -527,7 +527,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         depStack = NSStackView()
         depStack.orientation = .vertical
         depStack.alignment = .leading
-        depStack.spacing = 4
+        depStack.spacing = DesignTokens.Settings.dependencyGap
         depLabels = Dependency.diagnosticsCases.map { _ in
             let field = SettingsText.footnote("")
             field.lineBreakMode = .byTruncatingMiddle
@@ -543,7 +543,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         accessCard.addRow(SettingsRow(title: "Accessibility",
                                       subtitle: "Нужен для вставки текста в другие приложения.",
                                       trailing: [accessLabel, accessButton]))
-        accessCard.addRow(SettingsContentRow(depStack, verticalInset: 12))
+        accessCard.addRow(SettingsContentRow(depStack, verticalInset: DesignTokens.Settings.accessRowInset))
         let logRow = SettingsRow(title: "Лог и данные",
                                  subtitle: "Файлы состояния и журнал работы Runvoice.",
                                  trailing: [
@@ -588,8 +588,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         card.addRow(SettingsRow(title: "История распознаваний", subtitle: "Сохранённые расшифровки на этом Mac.",
                                  trailing: [storageHistoryLabel, openHistoryButton]))
         let totalSlot = NSView()
-        totalSlot.widthAnchor.constraint(equalToConstant: 24).isActive = true
-        card.addRow(SettingsRow(title: "Всего", trailing: [storageTotalLabel, totalSlot], verticalInset: 8))
+        totalSlot.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.totalSlotWidth).isActive = true
+        card.addRow(SettingsRow(title: "Всего", trailing: [storageTotalLabel, totalSlot], verticalInset: DesignTokens.Settings.totalRowInset))
         card.addRow(storageStatusRow, separated: false)
         updateStorageActions()
         return SettingsSection(title: "Память", note: "Место на диске, которое занимают кеш, скачанные модели и история Runvoice.", card: card)
@@ -655,8 +655,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         button.contentTintColor = DesignTokens.Settings.iconRest
         button.toolTip = title
         button.setAccessibilityLabel(title)
-        button.widthAnchor.constraint(equalToConstant: 24).isActive = true
-        button.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        button.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.iconSlot).isActive = true
+        button.heightAnchor.constraint(equalToConstant: DesignTokens.Settings.iconSlot).isActive = true
         return button
     }
 
@@ -701,13 +701,13 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         apiModelPopup.target = self
         apiModelPopup.action = #selector(apiModelChanged)
         apiModelPopup.cell?.lineBreakMode = .byTruncatingTail
-        apiModelPopup.widthAnchor.constraint(lessThanOrEqualToConstant: 380).isActive = true
+        apiModelPopup.widthAnchor.constraint(lessThanOrEqualToConstant: DesignTokens.Settings.apiModelPopupMaxWidth).isActive = true
 
         apiEnable.target = self; apiEnable.action = #selector(refreshAPI)
         apiImprove.target = self; apiImprove.action = #selector(refreshAPI)
         apiPortField.target = self; apiPortField.action = #selector(refreshAPI)
         apiPortField.delegate = self
-        apiPortField.widthAnchor.constraint(equalToConstant: 80).isActive = true
+        apiPortField.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.apiPortWidth).isActive = true
 
         apiAddress.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         apiAddress.textColor = .secondaryLabelColor
@@ -729,12 +729,12 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         apiActivity.style = .spinning
         apiActivity.controlSize = .small
         apiActivity.isHidden = true
-        apiActivity.widthAnchor.constraint(equalToConstant: 12).isActive = true
-        apiActivity.heightAnchor.constraint(equalToConstant: 12).isActive = true
+        apiActivity.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.activitySize).isActive = true
+        apiActivity.heightAnchor.constraint(equalToConstant: DesignTokens.Settings.activitySize).isActive = true
         let apiStatusLine = NSStackView(views: [apiActivity, apiStatus])
         apiStatusLine.orientation = .horizontal
         apiStatusLine.alignment = .centerY
-        apiStatusLine.spacing = 5
+        apiStatusLine.spacing = DesignTokens.Settings.apiStatusGap
         for button in [apiCheckButton, apiRestartButton] {
             button.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
@@ -757,7 +757,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         serviceCard.addRow(SettingsRow(title: "Текущая модель", subtitleView: apiModel))
         serviceCard.addRow(SettingsRow(title: "Использовать для распознавания", trailing: [apiModelPopup]))
         serviceCard.addRow(SettingsRow(title: "Состояние", subtitleView: apiStatusLine,
-                                       trailing: [apiCheckButton, apiRestartButton], subtitleWidth: 278))
+                                       trailing: [apiCheckButton, apiRestartButton], subtitleWidth: DesignTokens.Settings.apiSubtitleWidth))
         let contract = SettingsText.footnote("Для ktalk-assist: способ «Свой сервис», модель \(LocalAPIWire.modelAlias), ключ пустой. Сервер доступен только на 127.0.0.1. Изменения применяются после сохранения.")
 
         apiFilter.identifier = NSUserInterfaceItemIdentifier("api-audio-filter")
@@ -765,7 +765,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         apiThreshold.identifier = NSUserInterfaceItemIdentifier("api-minimum-dbfs")
         apiThreshold.numberOfTickMarks = 0
         apiThreshold.allowsTickMarkValuesOnly = false
-        apiThreshold.widthAnchor.constraint(equalToConstant: 200).isActive = true
+        apiThreshold.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.apiThresholdWidth).isActive = true
         apiThresholdLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
         apiThresholdLabel.textColor = .secondaryLabelColor
         for control in [apiFilter as NSControl, apiVocabulary, apiThreshold] {
@@ -801,7 +801,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 6
+        stack.spacing = DesignTokens.Settings.listGap
         stack.addArrangedFullWidth(section)
         stack.addArrangedFullWidth(footnote)
         return stack
@@ -1023,7 +1023,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         edit.target = self
         edit.representedObject = id
         menu.addItem(edit)
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + DesignTokens.Settings.menuOffset), in: sender)
     }
 
     @objc private func editProviderMenu(_ item: NSMenuItem) {
@@ -1169,8 +1169,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         dictationProviderPopup = NSPopUpButton()
         dictationProviderPopup.target = self
         dictationProviderPopup.action = #selector(dictationProviderChanged)
-        dictationProviderPopup.widthAnchor.constraint(lessThanOrEqualToConstant: 330).isActive = true
-        dictationProviderNote = SettingsText.footnote("", width: 520)
+        dictationProviderPopup.widthAnchor.constraint(lessThanOrEqualToConstant: DesignTokens.Settings.providerPopupMaxWidth).isActive = true
+        dictationProviderNote = SettingsText.footnote("", width: DesignTokens.Settings.providerNoteWidth)
 
         promptTestLabel = SettingsText.footnote("")
         promptTestLabel.maximumNumberOfLines = 2
@@ -1180,7 +1180,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
                                          subtitle: "Профили настраиваются в «Провайдерах».",
                                          subtitleView: dictationProviderNote,
                                          trailing: [dictationProviderPopup],
-                                         subtitleWidth: 250))
+                                         subtitleWidth: DesignTokens.Settings.providerSubtitleWidth))
 
         promptGroup = buildPromptSection()
         improveGroup = buildImproveSection()
@@ -1223,13 +1223,13 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         historySearch = NSSearchField()
         historySearch.placeholderString = "Поиск по тексту"
         historySearch.delegate = self
-        historySearch.widthAnchor.constraint(equalToConstant: 240).isActive = true
+        historySearch.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.historySearchWidth).isActive = true
         let refresh = SettingsText.secondaryButton("Обновить", target: self, action: #selector(reloadHistoryAction))
 
         historyItemsField = NSTextField(string: "100")
         historyItemsField.alignment = .right
         historyItemsField.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
-        historyItemsField.widthAnchor.constraint(equalToConstant: 56).isActive = true
+        historyItemsField.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.historyFieldWidth).isActive = true
         historyItemsField.target = self
         historyItemsField.action = #selector(historyItemsFieldChanged)
         historyItemsStepper = NSStepper()
@@ -1242,7 +1242,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         historyDaysField = NSTextField(string: "30")
         historyDaysField.alignment = .right
         historyDaysField.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
-        historyDaysField.widthAnchor.constraint(equalToConstant: 56).isActive = true
+        historyDaysField.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.historyFieldWidth).isActive = true
         historyDaysField.target = self
         historyDaysField.action = #selector(historyDaysFieldChanged)
         historyDaysStepper = NSStepper()
@@ -1252,8 +1252,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         historyDaysStepper.target = self
         historyDaysStepper.action = #selector(historyDaysStepperChanged)
 
-        let itemsSuffix = SettingsText.rowSubtitle("сообщений", width: 90)
-        let daysSuffix = SettingsText.rowSubtitle("дней", width: 60)
+        let itemsSuffix = SettingsText.rowSubtitle("сообщений", width: DesignTokens.Settings.itemsSuffixWidth)
+        let daysSuffix = SettingsText.rowSubtitle("дней", width: DesignTokens.Settings.daysSuffixWidth)
         let storageCard = SettingsCard()
         storageCard.addRow(SettingsRow(title: "Сохранять историю распознаваний",
                                        subtitle: "Тексты хранятся только на этом Mac.",
@@ -1267,7 +1267,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         searchSpacer.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
         let searchRow = NSStackView(views: [historySearch, refresh, searchSpacer])
         searchRow.alignment = .centerY
-        searchRow.spacing = 8
+        searchRow.spacing = DesignTokens.Settings.searchRowGap
         historyGrid = SettingsDataTable("Записи истории", columns: [
             .init(id: "date", title: "Когда", width: 135, fixed: true),
             .init(id: "text", title: "Текст", width: 483)
@@ -1278,7 +1278,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         historyTable.target = self
         historyTable.doubleAction = #selector(copySelectedHistory)
 
-        historyStatusLabel = SettingsText.rowSubtitle("", width: 160)
+        historyStatusLabel = SettingsText.rowSubtitle("", width: DesignTokens.Settings.historyStatusWidth)
         let copy = SettingsText.linkButton("Копировать", target: self, action: #selector(copySelectedHistory))
         let delete = SettingsText.destructiveButton("Удалить", target: self, action: #selector(deleteSelectedHistory))
         let spacer = NSView()
@@ -1286,7 +1286,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let detailHeader = NSStackView(views: [historyStatusLabel, spacer, copy, delete])
         detailHeader.orientation = .horizontal
         detailHeader.alignment = .centerY
-        detailHeader.spacing = 12
+        detailHeader.spacing = DesignTokens.Settings.detailHeaderGap
 
         historyDetail = NSTextView()
         historyDetail.isEditable = false
@@ -1294,11 +1294,11 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         historyDetail.font = .systemFont(ofSize: 12)
         historyDetail.string = "Выберите запись в списке."
         let detailScroll = makeScroll(historyDetail)
-        detailScroll.heightAnchor.constraint(equalToConstant: 130).isActive = true
+        detailScroll.heightAnchor.constraint(equalToConstant: DesignTokens.Settings.detailScrollHeight).isActive = true
 
         let detailCard = SettingsCard()
-        detailCard.addRow(SettingsContentRow(detailHeader, verticalInset: 10))
-        detailCard.addRow(SettingsSeparatorView(height: 1, color: DesignTokens.Settings.cardBorder), separated: false)
+        detailCard.addRow(SettingsContentRow(detailHeader, verticalInset: DesignTokens.Settings.detailRowInset))
+        detailCard.addRow(SettingsSeparatorView(height: DesignTokens.Settings.ruleThickness, color: DesignTokens.Settings.cardBorder), separated: false)
         detailCard.addRow(detailScroll, separated: false)
 
         root.addArrangedFullWidth(SettingsSection(title: "Хранение", card: storageCard))
@@ -1449,12 +1449,12 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         engineCard.addRow(SettingsRow(title: "Технология распознавания",
                                       subtitle: "Определяет доступные модели. Распознавание идёт локально.",
                                       trailing: [technologyPopup],
-                                      subtitleWidth: 300))
+                                      subtitleWidth: DesignTokens.Settings.engineSubtitleWidth))
         engineCard.addRow(SettingsRow(title: "Язык распознавания",
                                       subtitle: languageNote,
                                       trailing: [languagePopup],
-                                      subtitleWidth: 300))
-        engineCard.addRow(SettingsContentRow(previewControls, verticalInset: 12))
+                                      subtitleWidth: DesignTokens.Settings.engineSubtitleWidth))
+        engineCard.addRow(SettingsContentRow(previewControls, verticalInset: DesignTokens.Settings.engineRowInset))
         addSection(SettingsSection(title: "Движок", card: engineCard))
 
         if !recognitionValidationMessage.isEmpty {
@@ -1539,7 +1539,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let labels = NSStackView(views: [SettingsDataTable.label(name), subtitle])
         labels.orientation = .vertical
         labels.alignment = .leading
-        labels.spacing = 2
+        labels.spacing = DesignTokens.Settings.labelsGap
         return SettingsDataTable.padded(labels)
     }
 
@@ -1576,7 +1576,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         buttons.append(delete)
         let actions = NSStackView(views: buttons)
         actions.alignment = .centerY
-        actions.spacing = 4
+        actions.spacing = DesignTokens.Settings.actionsGap
         return SettingsDataTable.padded(actions, layout: .trailing)
     }
 
@@ -1614,7 +1614,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         bar.minValue = 0
         bar.maxValue = 1
         bar.doubleValue = fraction
-        bar.heightAnchor.constraint(equalToConstant: 6).isActive = true
+        bar.heightAnchor.constraint(equalToConstant: DesignTokens.Settings.progressBarHeight).isActive = true
         return bar
     }
 
@@ -1629,8 +1629,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let stack = NSStackView(views: views)
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 2
-        if waiting { bar.widthAnchor.constraint(equalToConstant: 106).isActive = true }
+        stack.spacing = DesignTokens.Settings.rowStackGap
+        if waiting { bar.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.progressBarWidth).isActive = true }
         return (SettingsDataTable.padded(stack), label, bar, rate)
     }
 
@@ -1889,8 +1889,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         improveProviderPopup = NSPopUpButton()
         improveProviderPopup.target = self
         improveProviderPopup.action = #selector(improveProviderChanged)
-        improveProviderPopup.widthAnchor.constraint(lessThanOrEqualToConstant: 330).isActive = true
-        improveProviderNote = SettingsText.footnote("", width: 520)
+        improveProviderPopup.widthAnchor.constraint(lessThanOrEqualToConstant: DesignTokens.Settings.providerPopupMaxWidth).isActive = true
+        improveProviderNote = SettingsText.footnote("", width: DesignTokens.Settings.providerNoteWidth)
         improveTestLabel = SettingsText.footnote("")
         improveTestLabel.maximumNumberOfLines = 2
 
@@ -1901,8 +1901,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         card.addRow(SettingsRow(title: "Провайдер",
                                 subtitleView: improveProviderNote,
                                 trailing: [improveProviderPopup],
-                                subtitleWidth: 250))
-        addPromptEditor(improveText, height: 170, status: improveTestLabel,
+                                subtitleWidth: DesignTokens.Settings.providerSubtitleWidth))
+        addPromptEditor(improveText, height: DesignTokens.Settings.improvePromptHeight, status: improveTestLabel,
                         reset: #selector(resetImprovePromptToDefault), test: #selector(testImprovePrompt), to: card)
 
         return SettingsSection(title: "Улучшение выделенного текста",
@@ -1941,7 +1941,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         summaryTestLabel.maximumNumberOfLines = 2
 
         let card = SettingsCard()
-        addPromptEditor(summaryText, height: 150, status: summaryTestLabel,
+        addPromptEditor(summaryText, height: DesignTokens.Settings.summaryPromptHeight, status: summaryTestLabel,
                         reset: #selector(resetSummaryPromptToDefault), test: #selector(testSummaryPrompt), to: card)
 
         return SettingsSection(title: "Саммари расшифровки аудио",
@@ -1977,7 +1977,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
     private func buildPromptSection() -> NSStackView {
         let card = SettingsCard()
-        addPromptEditor(fixText, height: 220, status: promptTestLabel,
+        addPromptEditor(fixText, height: DesignTokens.Settings.fixPromptHeight, status: promptTestLabel,
                         reset: #selector(resetPromptToDefault), test: #selector(testPrompt), to: card)
         return SettingsSection(title: "Промпт для исправления текста (⌥Space)",
                                note: "Используется при включённой постобработке. Пустое поле заменяется встроенным промптом.",
@@ -1995,11 +1995,11 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let buttons = NSStackView(views: [resetButton, testButton, status, spacer])
         buttons.alignment = .centerY
-        buttons.spacing = 8
+        buttons.spacing = DesignTokens.Settings.buttonsGap
         let scroll = makeScroll(text)
         scroll.heightAnchor.constraint(equalToConstant: height).isActive = true
-        card.addRow(SettingsContentRow(buttons, verticalInset: 8))
-        card.addRow(SettingsSeparatorView(height: 1, color: DesignTokens.Settings.cardBorder), separated: false)
+        card.addRow(SettingsContentRow(buttons, verticalInset: DesignTokens.Settings.buttonsRowInset))
+        card.addRow(SettingsSeparatorView(height: DesignTokens.Settings.ruleThickness, color: DesignTokens.Settings.cardBorder), separated: false)
         card.addRow(scroll, separated: false)
     }
 
@@ -2010,7 +2010,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.isAutomaticTextReplacementEnabled = false
-        textView.textContainerInset = NSSize(width: DesignTokens.Settings.rowHorizontalInset, height: 8)
+        textView.textContainerInset = NSSize(width: DesignTokens.Settings.rowHorizontalInset, height: DesignTokens.Settings.textVerticalInset)
         textView.textContainer?.lineFragmentPadding = 0
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
@@ -2038,11 +2038,11 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         toggleHotkeyButton = SettingsText.secondaryButton(toggleHotkey.display,
                                                           target: self,
                                                           action: #selector(captureToggle))
-        toggleHotkeyButton.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        toggleHotkeyButton.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.hotkeyButtonWidth).isActive = true
         improveHotkeyButton = SettingsText.secondaryButton(improveHotkey.display,
                                                            target: self,
                                                            action: #selector(captureImprove))
-        improveHotkeyButton.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        improveHotkeyButton.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.hotkeyButtonWidth).isActive = true
 
         stopOnEnterCheck.identifier = NSUserInterfaceItemIdentifier("stop-recording-on-enter")
         cancelOnEscapeCheck.identifier = NSUserInterfaceItemIdentifier("cancel-recording-on-escape")

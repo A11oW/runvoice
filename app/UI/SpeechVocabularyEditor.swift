@@ -162,7 +162,7 @@ final class SpeechVocabularyEditor: NSView, NSTableViewDataSource, NSTableViewDe
         input.isAutomaticQuoteSubstitutionEnabled = false
         input.isAutomaticDashSubstitutionEnabled = false
         input.isAutomaticSpellingCorrectionEnabled = false
-        input.textContainerInset = NSSize(width: DesignTokens.Settings.rowHorizontalInset, height: 8)
+        input.textContainerInset = NSSize(width: DesignTokens.Settings.rowHorizontalInset, height: DesignTokens.Settings.textVerticalInset)
         input.textContainer?.lineFragmentPadding = 0
         input.isVerticallyResizable = true
         input.isHorizontallyResizable = false
@@ -176,7 +176,7 @@ final class SpeechVocabularyEditor: NSView, NSTableViewDataSource, NSTableViewDe
         inputScroll.borderType = .noBorder
         inputScroll.focusRingType = .none
         inputScroll.documentView = input
-        inputScroll.heightAnchor.constraint(equalToConstant: 74).isActive = true
+        inputScroll.heightAnchor.constraint(equalToConstant: DesignTokens.Settings.inputHeight).isActive = true
 
         let addButton = SettingsText.secondaryButton("Добавить", target: self, action: #selector(addTerms))
         let spacer = NSView()
@@ -184,7 +184,7 @@ final class SpeechVocabularyEditor: NSView, NSTableViewDataSource, NSTableViewDe
         spacer.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(1), for: .horizontal)
         let addRow = NSStackView(views: [errorLabel, spacer, addButton])
         addRow.alignment = .centerY
-        addRow.spacing = 8
+        addRow.spacing = DesignTokens.Settings.addRowGap
         addButton.setContentHuggingPriority(.required, for: .horizontal)
         addButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         errorLabel.font = .systemFont(ofSize: 11)
@@ -195,8 +195,8 @@ final class SpeechVocabularyEditor: NSView, NSTableViewDataSource, NSTableViewDe
 
         let inputCard = SettingsCard()
         inputCard.addRow(inputScroll)
-        inputCard.addRow(SettingsSeparatorView(height: 1, color: DesignTokens.Settings.cardBorder), separated: false)
-        inputCard.addRow(SettingsContentRow(addRow, verticalInset: 8), separated: false)
+        inputCard.addRow(SettingsSeparatorView(height: DesignTokens.Settings.ruleThickness, color: DesignTokens.Settings.cardBorder), separated: false)
+        inputCard.addRow(SettingsContentRow(addRow, verticalInset: DesignTokens.Settings.addRowInset), separated: false)
 
         root.addArrangedFullWidth(SettingsSection(title: "Технические термины", note: termsNote, card: dataTable))
         root.addArrangedFullWidth(SettingsSection(title: "Добавить термины",
