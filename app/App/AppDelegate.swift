@@ -204,9 +204,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     """,
                     fileName: "лекция-2026-11-12.m4a")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                    self.snapshotWindow(self.transcribeWindow?.window,
-                                        to: "/tmp/runvoice-transcribe.png")
-                    NSApp.terminate(nil)
+                    self.whenKey(self.transcribeWindow?.window) {
+                        self.snapshotWindow(self.transcribeWindow?.window,
+                                            to: "/tmp/runvoice-transcribe.png")
+                        NSApp.terminate(nil)
+                    }
                 }
             } else if arguments.contains("--snapshot-transcribe-summary") {
                 self.showTranscribe()
@@ -226,9 +228,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     fileName: "лекция-2026-11-12.m4a",
                     prompt: "Сделай саммари в 4 пунктах, деловой стиль.")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                    self.snapshotWindow(self.transcribeWindow?.window,
-                                        to: "/tmp/runvoice-transcribe-summary.png")
-                    NSApp.terminate(nil)
+                    self.whenKey(self.transcribeWindow?.window) {
+                        self.snapshotWindow(self.transcribeWindow?.window,
+                                            to: "/tmp/runvoice-transcribe-summary.png")
+                        NSApp.terminate(nil)
+                    }
                 }
             } else {
                 let content = HUDContent(text: "Слушаю…", busy: true, icon: "mic",
@@ -480,7 +484,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         capture(0)
     }
 
+    private func whenKey(_ window: NSWindow?, attempts: Int = 40, _ body: @escaping () -> Void) {
+        guard let window, !window.isKeyWindow, attempts > 0 else { body(); return }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            self?.whenKey(window, attempts: attempts - 1, body)
+        }
+    }
+
     private func snapshotWindow(_ window: NSWindow?, to path: String) {
+        _ = window?.makeFirstResponder(nil)
         guard let view = window?.contentView,
               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)
@@ -542,14 +556,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let target = self.settingsWindow?.prepareSampleSnapshot(recording: tab == "sample-recording")
                 guard let view = target else { next(index + 1); return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                    NSApp.activate(ignoringOtherApps: true)
-                    self.settingsWindow?.window?.makeKeyAndOrderFront(nil)
-                    capture(to: path, view: view)
-                    if let panel = self.settingsWindow?.window?.attachedSheet {
-                        self.settingsWindow?.window?.endSheet(panel, returnCode: .cancel)
-                        panel.orderOut(nil)
+                    self.whenKey(self.settingsWindow?.window) {
+                        _ = self.settingsWindow?.window?.makeFirstResponder(nil)
+                        capture(to: path, view: view)
+                        if let panel = self.settingsWindow?.window?.attachedSheet {
+                            self.settingsWindow?.window?.endSheet(panel, returnCode: .cancel)
+                            panel.orderOut(nil)
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { next(index + 1) }
                     }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { next(index + 1) }
                 }
                 return
             }
@@ -567,11 +582,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if tab == "general-memory" { self.settingsWindow?.scrollToStorage() }
             if tab == "history-detail" { self.settingsWindow?.scrollToHistoryDetail() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                NSApp.activate(ignoringOtherApps: true)
-                self.settingsWindow?.window?.makeKeyAndOrderFront(nil)
-                self.settingsWindow?.window?.contentView?.layoutSubtreeIfNeeded()
-                capture(to: path)
-                next(index + 1)
+                self.whenKey(self.settingsWindow?.window) {
+                    _ = self.settingsWindow?.window?.makeFirstResponder(nil)
+                    self.settingsWindow?.window?.contentView?.layoutSubtreeIfNeeded()
+                    capture(to: path)
+                    next(index + 1)
+                }
             }
         }
         next(0)
