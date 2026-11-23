@@ -7,6 +7,17 @@ import AppKit
 // адаптируются к теме через NSColor(name:).
 
 enum DesignTokens {
+    enum Window {
+        static let settings = NSSize(width: 1160, height: 780)
+        static let settingsMinimum = NSSize(width: 1020, height: 680)
+        static let transcribe = NSSize(width: 820, height: 760)
+        static let transcribeMinimum = NSSize(width: 680, height: 680)
+        static let providerEditor = NSSize(width: 540, height: 510)
+        static let samplePanel = NSSize(width: 620, height: 340)
+        static let updateCard = NSSize(width: 440, height: 120)
+        static let fallbackScreen = NSSize(width: 1440, height: 900)
+    }
+
     enum Settings {
         static let sidebarWidth: CGFloat = 236
         static let contentMaxWidth: CGFloat = 700

@@ -28,7 +28,7 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
         self.originalName = provider.name
         self.existingNames = existingNames
 
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 540, height: 510),
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: DesignTokens.Window.providerEditor),
                               styleMask: [.titled, .closable],
                               backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false

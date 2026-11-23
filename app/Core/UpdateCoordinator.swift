@@ -72,7 +72,7 @@ final class UpdateCoordinator {
         pendingInstall = install; pendingCancel = cancel
         if !isBusy() { finishWaiting(); return }
         status = "Установка ожидает завершения текущих операций"; changed()
-        let panel = NSPanel(contentRect: NSRect(x: 0,y: 0,width: 440,height: 120), styleMask: [.titled], backing: .buffered, defer: false)
+        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: DesignTokens.Window.updateCard), styleMask: [.titled], backing: .buffered, defer: false)
         panel.title = "Обновление Runvoice"
         let text = NSTextField(wrappingLabelWithString: "Дождитесь завершения диктовки, записи, загрузки моделей и API-запросов. Диктовка на паузе тоже считается занятой.")
         text.frame = NSRect(x: 20,y: 50,width: 400,height: 55)

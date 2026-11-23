@@ -60,7 +60,7 @@ final class HUDController {
         waveform.reset()
         let anchor = NSRect(origin: mouseLocation, size: .zero)
         let visible = screen(for: anchor)?.visibleFrame
-            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+            ?? NSRect(origin: .zero, size: DesignTokens.Window.fallbackScreen)
         let width = min(cardWidth, visible.width - 16)
         sessionPosition = HUDSessionPosition(anchor: anchor, visibleFrame: visible,
                                              reservedSize: NSSize(width: width, height: min(maximumHeight, visible.height - 16)))
@@ -318,12 +318,12 @@ final class HUDController {
     private func layout(_ content: HUDContent) {
         if sessionPosition == nil { beginSession(mouseLocation: NSEvent.mouseLocation) }
         let showTranscript = previewOptions.enabled && content.showLevel && !content.transcript.isEmpty
-        let maximumWidth = min(cardWidth, (sessionPosition?.visibleFrame.width ?? 1440) - 16)
+        let maximumWidth = min(cardWidth, (sessionPosition?.visibleFrame.width ?? DesignTokens.Window.fallbackScreen.width) - 16)
         let showsApplication = content.delivery?.application != nil
         let width = content.showLevel ? maximumWidth
             : HUDLayout.compactWidth(titleWidth: label.fittingSize.width, showsApplication: showsApplication, maximum: maximumWidth)
         let textWidth = max(40, width - DesignTokens.HUD.padding * 2)
-        let availableHeight = sessionPosition?.availableHeight ?? 900
+        let availableHeight = sessionPosition?.availableHeight ?? DesignTokens.Window.fallbackScreen.height
         let linesOnScreen = max(1, Int((availableHeight - DesignTokens.HUD.rowHeight - 10) / DesignTokens.HUDTranscript.lineHeight))
         let lineCount = min(previewOptions.lineCount, linesOnScreen)
         transcriptLabel.maximumNumberOfLines = lineCount

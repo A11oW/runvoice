@@ -99,11 +99,11 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
 
     init(runner: DictationRunner) {
         self.runner = runner
-        let window = TranscribeWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 760),
+        let window = TranscribeWindow(contentRect: NSRect(origin: .zero, size: DesignTokens.Window.transcribe),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
         window.title = "Runvoice — Расшифровка аудио"
-        window.minSize = NSSize(width: 680, height: 680)
+        window.minSize = DesignTokens.Window.transcribeMinimum
         window.isReleasedWhenClosed = false
         window.center()
         super.init(window: window)

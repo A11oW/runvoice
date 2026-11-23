@@ -173,11 +173,11 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private let languages = ["ru", "en", "auto"]
 
     convenience init() {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1160, height: 780),
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: DesignTokens.Window.settings),
                               styleMask: [.titled, .closable, .resizable],
                               backing: .buffered, defer: false)
-        window.contentMinSize = NSSize(width: 1020, height: 680)
-        window.minSize = NSSize(width: 1020, height: 680)
+        window.contentMinSize = DesignTokens.Window.settingsMinimum
+        window.minSize = DesignTokens.Window.settingsMinimum
         window.title = "Runvoice — Настройки"
         window.backgroundColor = DesignTokens.Settings.pageBackground
         window.isReleasedWhenClosed = false
@@ -219,9 +219,9 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             self.refreshStorage()
             self.updateDirtyState()
         }
-        let current = window?.contentView?.bounds.size ?? NSSize(width: 1160, height: 780)
-        window?.setContentSize(NSSize(width: max(1020, current.width),
-                                      height: max(680, current.height)))
+        let current = window?.contentView?.bounds.size ?? DesignTokens.Window.settings
+        window?.setContentSize(NSSize(width: max(DesignTokens.Window.settingsMinimum.width, current.width),
+                                      height: max(DesignTokens.Window.settingsMinimum.height, current.height)))
         window?.makeKeyAndOrderFront(nil)
         window?.makeFirstResponder(nil)
         NSApp.activate(ignoringOtherApps: true)

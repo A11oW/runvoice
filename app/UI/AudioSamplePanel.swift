@@ -36,7 +36,7 @@ final class AudioSamplePanel: NSWindowController, NSWindowDelegate {
         } else {
             selectedDirectory = AudioSampleRecorder.sourceProject?.appendingPathComponent("local-audio-samples", isDirectory: true)
         }
-        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 620, height: 340),
+        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: DesignTokens.Window.samplePanel),
                             styleMask: [.titled, .closable], backing: .buffered, defer: false)
         panel.title = "Аудиосэмплы"
         panel.isReleasedWhenClosed = false
