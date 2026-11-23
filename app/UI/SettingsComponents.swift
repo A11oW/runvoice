@@ -11,7 +11,7 @@ import AppKit
 enum SettingsText {
     static func pageTitle(_ text: String) -> NSTextField {
         let field = NSTextField(labelWithString: text)
-        field.font = .systemFont(ofSize: 22, weight: .semibold)
+        field.font = DesignTokens.Typography.pageTitle
         field.textColor = .labelColor
         field.lineBreakMode = .byTruncatingTail
         return field
@@ -19,7 +19,7 @@ enum SettingsText {
 
     static func pageSubtitle(_ text: String) -> NSTextField {
         let field = NSTextField(labelWithString: text)
-        field.font = .systemFont(ofSize: 12.5)
+        field.font = DesignTokens.Typography.pageSubtitle
         field.textColor = .secondaryLabelColor
         field.lineBreakMode = .byTruncatingTail
         return field
@@ -27,14 +27,14 @@ enum SettingsText {
 
     static func sectionTitle(_ text: String) -> NSTextField {
         let field = NSTextField(labelWithString: text)
-        field.font = .systemFont(ofSize: 13, weight: .semibold)
+        field.font = DesignTokens.Typography.sectionTitle
         field.textColor = .labelColor
         return field
     }
 
     static func rowTitle(_ text: String) -> NSTextField {
         let field = NSTextField(labelWithString: text)
-        field.font = .systemFont(ofSize: 13)
+        field.font = DesignTokens.Typography.rowTitle
         field.textColor = .labelColor
         field.lineBreakMode = .byTruncatingTail
         return field
@@ -42,7 +42,7 @@ enum SettingsText {
 
     static func rowSubtitle(_ text: String, width: CGFloat = DesignTokens.Settings.subtitleWidth) -> NSTextField {
         let field = NSTextField(wrappingLabelWithString: text)
-        field.font = .systemFont(ofSize: 11.5)
+        field.font = DesignTokens.Typography.rowSubtitle
         field.textColor = .secondaryLabelColor
         field.maximumNumberOfLines = 0
         field.preferredMaxLayoutWidth = width
@@ -52,7 +52,7 @@ enum SettingsText {
 
     static func footnote(_ text: String, width: CGFloat = DesignTokens.Settings.footnoteWidth, warning: Bool = false) -> NSTextField {
         let field = NSTextField(wrappingLabelWithString: text)
-        field.font = .systemFont(ofSize: 11)
+        field.font = DesignTokens.Typography.footnote
         field.textColor = warning ? .systemOrange : .secondaryLabelColor
         field.maximumNumberOfLines = 0
         field.preferredMaxLayoutWidth = width
@@ -64,7 +64,7 @@ enum SettingsText {
         let button = NSButton(title: title, target: target, action: action)
         button.isBordered = false
         button.contentTintColor = .controlAccentColor
-        button.font = .systemFont(ofSize: 12.5)
+        button.font = DesignTokens.Typography.controlText
         return button
     }
 
@@ -357,7 +357,7 @@ final class SettingsDisclosure: NSStackView {
 
         toggle.title = title
         toggle.isBordered = false
-        toggle.font = .systemFont(ofSize: 13)
+        toggle.font = DesignTokens.Typography.rowTitle
         toggle.alignment = .left
         toggle.target = self
         toggle.action = #selector(toggleExpanded)
@@ -405,7 +405,7 @@ final class SettingsSidebarItem: NSButton {
         isBordered = false
         setButtonType(.momentaryChange)
         alignment = .left
-        font = .systemFont(ofSize: 13)
+        font = DesignTokens.Typography.rowTitle
         self.image = SettingsSidebarItem.icon(symbol: symbol, color: color)
         imagePosition = .imageLeading
         imageHugsTitle = true
@@ -529,7 +529,7 @@ final class SettingsSidebar: NSView {
 
         search.placeholderString = "Поиск"
         search.controlSize = .large
-        search.font = .systemFont(ofSize: 12.5)
+        search.font = DesignTokens.Typography.controlText
         search.sendsSearchStringImmediately = true
         search.target = self
         search.action = #selector(searchChanged)
@@ -582,7 +582,7 @@ final class SettingsSidebar: NSView {
 
     private func addGroup(title: String, items definitions: [(String, String, String, NSColor)]) {
         let label = NSTextField(labelWithString: title)
-        label.font = .systemFont(ofSize: 10.5, weight: .semibold)
+        label.font = DesignTokens.Typography.sidebarGroup
         label.textColor = .secondaryLabelColor
         stack.addArrangedSubview(label)
 
@@ -678,7 +678,7 @@ final class SettingsFooter: NSView {
         separator.translatesAutoresizingMaskIntoConstraints = false
         addSubview(separator)
 
-        dirtyLabel.font = .systemFont(ofSize: 11)
+        dirtyLabel.font = DesignTokens.Typography.footnote
         dirtyLabel.textColor = .secondaryLabelColor
         dirtyLabel.isHidden = true
 
@@ -819,7 +819,7 @@ final class SettingsDataTable: NSView, NSTableViewDataSource, NSTableViewDelegat
             emptyLabel.trailingAnchor.constraint(lessThanOrEqualTo: scroll.trailingAnchor, constant: -DesignTokens.Settings.tableEmptyInset)
         ])
 
-        count.font = .systemFont(ofSize: 11)
+        count.font = DesignTokens.Typography.footnote
         count.textColor = .secondaryLabelColor
         let spacer = NSView()
         spacer.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
@@ -903,7 +903,7 @@ final class SettingsDataTable: NSView, NSTableViewDataSource, NSTableViewDelegat
 
     static func label(_ text: String, secondary: Bool = false, alignment: NSTextAlignment = .left) -> NSTextField {
         let field = NSTextField(labelWithString: text)
-        field.font = .systemFont(ofSize: secondary ? 11 : 13)
+        field.font = secondary ? DesignTokens.Typography.footnote : DesignTokens.Typography.rowTitle
         field.textColor = secondary ? .secondaryLabelColor : .labelColor
         field.alignment = alignment
         field.lineBreakMode = .byTruncatingTail

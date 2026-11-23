@@ -214,7 +214,7 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
     private func build() {
         guard let content = window?.contentView else { return }
 
-        modeLabel.font = .systemFont(ofSize: 12)
+        modeLabel.font = DesignTokens.Typography.small
         modeLabel.textColor = .secondaryLabelColor
 
         modePopup.addItems(withTitles: ["Транскрибация", "Саммари"])
@@ -247,13 +247,13 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         cancelButton.bezelStyle = .rounded
         cancelButton.isHidden = true
 
-        fileLabel.font = .systemFont(ofSize: 13, weight: .medium)
+        fileLabel.font = DesignTokens.Typography.fileName
         fileLabel.textColor = .labelColor
         fileLabel.lineBreakMode = .byTruncatingMiddle
         fileLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
         fileLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
-        fileMetaLabel.font = .systemFont(ofSize: 10)
+        fileMetaLabel.font = DesignTokens.Typography.caption
         fileMetaLabel.textColor = .secondaryLabelColor
         fileMetaLabel.lineBreakMode = .byTruncatingTail
 
@@ -274,7 +274,7 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         promptToggle.target = self
         promptToggle.action = #selector(togglePrompt)
 
-        promptCountLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+        promptCountLabel.font = DesignTokens.Typography.captionDigits
         promptCountLabel.textColor = .secondaryLabelColor
         promptCountLabel.setContentHuggingPriority(.required, for: .horizontal)
 
@@ -294,13 +294,13 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
 
         promptView = promptScroll.documentView as! NSTextView
         promptView.isRichText = false
-        promptView.font = .systemFont(ofSize: 12)
+        promptView.font = DesignTokens.Typography.small
         promptView.textContainerInset = DesignTokens.Transcribe.promptInset
         promptView.setAccessibilityLabel("Промпт саммари")
 
         let promptHint = NSTextField(labelWithString:
             "Пустое поле — промпт из настроек. Кастомный промпт заменяет встроенный для итогового саммари.")
-        promptHint.font = .systemFont(ofSize: 10)
+        promptHint.font = DesignTokens.Typography.caption
         promptHint.textColor = .secondaryLabelColor
         promptHint.lineBreakMode = .byWordWrapping
         promptHint.maximumNumberOfLines = 2
@@ -333,7 +333,7 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         }
 
         let presetLabel = NSTextField(labelWithString: "Пресет:")
-        presetLabel.font = .systemFont(ofSize: 11)
+        presetLabel.font = DesignTokens.Typography.footnote
         presetLabel.textColor = .secondaryLabelColor
         presetPopup.addItems(withTitles: ["По умолчанию", "Кратко", "Тезисы", "Задачи", "Свой…"])
         presetPopup.target = self
@@ -421,7 +421,7 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         searchNextButton.bezelStyle = .rounded
         searchNextButton.widthAnchor.constraint(equalToConstant: DesignTokens.Transcribe.searchButtonWidth).isActive = true
 
-        searchCountLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+        searchCountLabel.font = DesignTokens.Typography.captionDigits
         searchCountLabel.textColor = .secondaryLabelColor
         searchCountLabel.setContentHuggingPriority(.required, for: .horizontal)
 
@@ -446,12 +446,12 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         textView.isEditable = true
         textView.isSelectable = true
         textView.isRichText = false
-        textView.font = .systemFont(ofSize: 14)
+        textView.font = DesignTokens.Typography.transcriptText
         textView.textContainerInset = DesignTokens.Transcribe.textInset
         textView.setAccessibilityLabel("Распознанный текст")
         content.addSubview(scroll)
 
-        countLabel.font = .systemFont(ofSize: 11)
+        countLabel.font = DesignTokens.Typography.footnote
         countLabel.textColor = .secondaryLabelColor
         countLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
@@ -900,7 +900,7 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         panel.isExtensionHidden = false
 
         let formatLabel = NSTextField(labelWithString: "Формат:")
-        formatLabel.font = .systemFont(ofSize: 11)
+        formatLabel.font = DesignTokens.Typography.footnote
         formatLabel.textColor = .secondaryLabelColor
         let formatPopup = NSPopUpButton()
         formatPopup.addItems(withTitles: ["Текст (.txt)", "Markdown (.md)"])
@@ -1340,7 +1340,7 @@ final class BadgeView: NSView {
         super.init(frame: frameRect)
         wantsLayer = true
         layer?.cornerRadius = DesignTokens.Transcribe.tagRadius
-        label.font = .systemFont(ofSize: 10, weight: .medium)
+        label.font = DesignTokens.Typography.captionMedium
         label.lineBreakMode = .byTruncatingTail
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
@@ -1401,7 +1401,7 @@ final class AudioDropView: NSView {
         super.init(frame: frameRect)
         registerForDraggedTypes([.fileURL])
         label.alignment = .center
-        label.font = .systemFont(ofSize: 12)
+        label.font = DesignTokens.Typography.small
         label.textColor = .secondaryLabelColor
         label.maximumNumberOfLines = 2
         label.translatesAutoresizingMaskIntoConstraints = false

@@ -92,7 +92,7 @@ final class SpeechVocabularyEditor: NSView, NSTableViewDataSource, NSTableViewDe
             let field = NSTextField()
             field.isBordered = false
             field.drawsBackground = false
-            field.font = .systemFont(ofSize: 13)
+            field.font = DesignTokens.Typography.bodyText
             field.delegate = self
             field.identifier = identifier
             field.setAccessibilityLabel("Термин")
@@ -157,7 +157,7 @@ final class SpeechVocabularyEditor: NSView, NSTableViewDataSource, NSTableViewDe
         ].joined(separator: " ")
 
         input.isRichText = false
-        input.font = .systemFont(ofSize: 13)
+        input.font = DesignTokens.Typography.bodyText
         input.allowsUndo = true
         input.isAutomaticQuoteSubstitutionEnabled = false
         input.isAutomaticDashSubstitutionEnabled = false
@@ -187,7 +187,7 @@ final class SpeechVocabularyEditor: NSView, NSTableViewDataSource, NSTableViewDe
         addRow.spacing = DesignTokens.Settings.addRowGap
         addButton.setContentHuggingPriority(.required, for: .horizontal)
         addButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        errorLabel.font = .systemFont(ofSize: 11)
+        errorLabel.font = DesignTokens.Typography.footnote
         errorLabel.textColor = .systemOrange
         errorLabel.maximumNumberOfLines = 0
         errorLabel.preferredMaxLayoutWidth = 460

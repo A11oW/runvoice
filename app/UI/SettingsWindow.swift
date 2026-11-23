@@ -399,7 +399,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         hiddenVersion.onOpen = { [weak self] in self?.showAudioSamples() }
         hiddenVersion.identifier = NSUserInterfaceItemIdentifier("settings-version")
         versionLabel = hiddenVersion
-        versionLabel.font = .systemFont(ofSize: 10)
+        versionLabel.font = DesignTokens.Typography.caption
         versionLabel.textColor = .secondaryLabelColor
         versionLabel.translatesAutoresizingMaskIntoConstraints = false
         sidebar.addSubview(versionLabel)
@@ -556,7 +556,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
                                                         target: self,
                                                         action: #selector(checkUpdates))
         updateButton.identifier = NSUserInterfaceItemIdentifier("check-updates")
-        updateStatusLabel.font = .systemFont(ofSize: 11.5)
+        updateStatusLabel.font = DesignTokens.Typography.rowSubtitle
         updateStatusLabel.textColor = .secondaryLabelColor
         updateStatusLabel.maximumNumberOfLines = 0
         updateStatusLabel.preferredMaxLayoutWidth = 430
@@ -579,7 +579,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private func buildStorageSection() -> SettingsSection {
         let card = SettingsCard()
         for label in [storageCacheLabel, storageModelsLabel, storageHistoryLabel, storageTotalLabel] {
-            label.font = .monospacedDigitSystemFont(ofSize: 13, weight: label === storageTotalLabel ? .semibold : .regular)
+            label.font = label === storageTotalLabel ? DesignTokens.Typography.bodyDigitsSemibold : DesignTokens.Typography.bodyDigits
         }
         card.addRow(SettingsRow(title: "Кеш приложения", subtitle: "Временные файлы, которые Runvoice может создать снова.",
                                  trailing: [storageCacheLabel, clearCacheButton]))
@@ -709,7 +709,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         apiPortField.delegate = self
         apiPortField.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.apiPortWidth).isActive = true
 
-        apiAddress.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
+        apiAddress.font = DesignTokens.Typography.footnoteMonospaced
         apiAddress.textColor = .secondaryLabelColor
         apiAddress.isSelectable = true
         apiAddress.lineBreakMode = .byTruncatingMiddle
@@ -722,7 +722,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let copyAlias = SettingsText.linkButton("Копировать", target: self, action: #selector(copyAPIModelAlias))
         copyAlias.setAccessibilityLabel("Копировать модель распознавания API")
 
-        apiStatus.font = .systemFont(ofSize: 11.5)
+        apiStatus.font = DesignTokens.Typography.rowSubtitle
         apiStatus.maximumNumberOfLines = 0
         apiStatus.preferredMaxLayoutWidth = 260
         apiStatus.textColor = .secondaryLabelColor
@@ -738,11 +738,11 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         for button in [apiCheckButton, apiRestartButton] {
             button.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
-        apiModel.font = .systemFont(ofSize: 11.5)
+        apiModel.font = DesignTokens.Typography.rowSubtitle
         apiModel.textColor = .secondaryLabelColor
         apiModel.maximumNumberOfLines = 0
         apiModel.preferredMaxLayoutWidth = 430
-        apiProfile.font = .systemFont(ofSize: 11.5)
+        apiProfile.font = DesignTokens.Typography.rowSubtitle
         apiProfile.textColor = .secondaryLabelColor
         apiProfile.maximumNumberOfLines = 0
         apiProfile.preferredMaxLayoutWidth = 430
@@ -766,7 +766,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         apiThreshold.numberOfTickMarks = 0
         apiThreshold.allowsTickMarkValuesOnly = false
         apiThreshold.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.apiThresholdWidth).isActive = true
-        apiThresholdLabel.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        apiThresholdLabel.font = DesignTokens.Typography.footnoteDigits
         apiThresholdLabel.textColor = .secondaryLabelColor
         for control in [apiFilter as NSControl, apiVocabulary, apiThreshold] {
             control.target = self
@@ -1228,7 +1228,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
         historyItemsField = NSTextField(string: "100")
         historyItemsField.alignment = .right
-        historyItemsField.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        historyItemsField.font = DesignTokens.Typography.smallDigits
         historyItemsField.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.historyFieldWidth).isActive = true
         historyItemsField.target = self
         historyItemsField.action = #selector(historyItemsFieldChanged)
@@ -1241,7 +1241,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
         historyDaysField = NSTextField(string: "30")
         historyDaysField.alignment = .right
-        historyDaysField.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        historyDaysField.font = DesignTokens.Typography.smallDigits
         historyDaysField.widthAnchor.constraint(equalToConstant: DesignTokens.Settings.historyFieldWidth).isActive = true
         historyDaysField.target = self
         historyDaysField.action = #selector(historyDaysFieldChanged)
@@ -1291,7 +1291,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         historyDetail = NSTextView()
         historyDetail.isEditable = false
         historyDetail.isSelectable = true
-        historyDetail.font = .systemFont(ofSize: 12)
+        historyDetail.font = DesignTokens.Typography.small
         historyDetail.string = "Выберите запись в списке."
         let detailScroll = makeScroll(historyDetail)
         detailScroll.heightAnchor.constraint(equalToConstant: DesignTokens.Settings.detailScrollHeight).isActive = true
@@ -2006,7 +2006,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private func makeScroll(_ textView: NSTextView) -> NSScrollView {
         textView.isRichText = false
         textView.allowsUndo = true
-        textView.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        textView.font = DesignTokens.Typography.monospacedText
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.isAutomaticTextReplacementEnabled = false
@@ -2848,10 +2848,10 @@ extension SettingsWindow: NSTableViewDataSource, NSTableViewDelegate, NSSearchFi
             : entry.text.replacingOccurrences(of: "\n", with: " ")
         let label = NSTextField(labelWithString: value)
         if identifier == "date" {
-            label.font = .monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+            label.font = DesignTokens.Typography.footnoteDigits
             label.textColor = .secondaryLabelColor
         } else {
-            label.font = .systemFont(ofSize: 12)
+            label.font = DesignTokens.Typography.small
             label.textColor = .labelColor
         }
         label.lineBreakMode = .byTruncatingTail

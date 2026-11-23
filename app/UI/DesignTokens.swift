@@ -7,6 +7,34 @@ import AppKit
 // адаптируются к теме через NSColor(name:).
 
 enum DesignTokens {
+    enum Typography {
+        static let pageTitle = NSFont.systemFont(ofSize: 22, weight: .semibold)
+        static let pageSubtitle = NSFont.systemFont(ofSize: 12.5)
+        static let controlText = NSFont.systemFont(ofSize: 12.5)
+        static let sectionTitle = NSFont.systemFont(ofSize: 13, weight: .semibold)
+        static let rowTitle = NSFont.systemFont(ofSize: 13)
+        static let bodyText = NSFont.systemFont(ofSize: 13)
+        static let rowSubtitle = NSFont.systemFont(ofSize: 11.5)
+        static let footnote = NSFont.systemFont(ofSize: 11)
+        static let footnoteDigits = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+        static let footnoteMonospaced = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+        static let caption = NSFont.systemFont(ofSize: 10)
+        static let captionMedium = NSFont.systemFont(ofSize: 10, weight: .medium)
+        static let captionDigits = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)
+        static let sidebarGroup = NSFont.systemFont(ofSize: 10.5, weight: .semibold)
+        static let small = NSFont.systemFont(ofSize: 12)
+        static let smallDigits = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        static let monospacedText = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        static let bodyDigits = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        static let bodyDigitsSemibold = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold)
+        static let transcriptText = NSFont.systemFont(ofSize: 14)
+        static let dialogTitle = NSFont.boldSystemFont(ofSize: 14)
+        static let fileName = NSFont.systemFont(ofSize: 13, weight: .medium)
+        static let sampleTitle = NSFont.systemFont(ofSize: 15, weight: .semibold)
+        static let sampleTimer = NSFont.monospacedDigitSystemFont(ofSize: 15, weight: .medium)
+        static let sampleIndicator = NSFont.systemFont(ofSize: 17)
+    }
+
     enum Window {
         static let settings = NSSize(width: 1160, height: 780)
         static let settingsMinimum = NSSize(width: 1020, height: 680)
@@ -228,6 +256,7 @@ enum DesignTokens {
         static let applicationIconSize: CGFloat = 16
         static let spectrumSize = NSSize(width: 72, height: 24)
         static let titleFont = NSFont.systemFont(ofSize: 12, weight: .medium)
+        static let timerFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
     }
 
     enum HUDTranscript {
@@ -248,6 +277,7 @@ enum DesignTokens {
         static let textWidthPadding: CGFloat = 32
         static let labelHeight: CGFloat = 18
         static let cornerRadius: CGFloat = 12
+        static let labelFont = NSFont.systemFont(ofSize: 13, weight: .medium)
     }
 
     enum Transcribe {

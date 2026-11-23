@@ -60,9 +60,9 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
         content.addSubview(stack)
 
         let title = NSTextField(labelWithString: "Профиль AI-провайдера")
-        title.font = .boldSystemFont(ofSize: 14)
+        title.font = DesignTokens.Typography.dialogTitle
         let subtitle = NSTextField(wrappingLabelWithString: "Название видно в «Постобработке». Ключ хранится в Keychain.")
-        subtitle.font = .systemFont(ofSize: 11)
+        subtitle.font = DesignTokens.Typography.footnote
         subtitle.textColor = .secondaryLabelColor
 
         nameField = NSTextField()
@@ -108,13 +108,13 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
         apiKeyGroup = fieldGroup("API-ключ", field: apiKeyField)
 
         hint = NSTextField(wrappingLabelWithString: "")
-        hint.font = .systemFont(ofSize: 11)
+        hint.font = DesignTokens.Typography.footnote
         hint.textColor = .secondaryLabelColor
 
         testButton = NSButton(title: "Проверить подключение", target: self, action: #selector(testProvider))
         testButton.bezelStyle = .rounded
         testLabel = NSTextField(wrappingLabelWithString: "")
-        testLabel.font = .systemFont(ofSize: 11)
+        testLabel.font = DesignTokens.Typography.footnote
         testLabel.textColor = .secondaryLabelColor
         testLabel.maximumNumberOfLines = 2
         let testRow = NSStackView(views: [testButton, testLabel])
@@ -157,7 +157,7 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
 
     private func label(_ text: String) -> NSTextField {
         let field = NSTextField(labelWithString: text)
-        field.font = .systemFont(ofSize: 11)
+        field.font = DesignTokens.Typography.footnote
         field.textColor = .secondaryLabelColor
         return field
     }

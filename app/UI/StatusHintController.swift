@@ -113,7 +113,7 @@ private final class StatusHintView: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        label.font = .systemFont(ofSize: 13, weight: .medium)
+        label.font = DesignTokens.StatusHint.labelFont
         label.textColor = .white
         label.lineBreakMode = .byTruncatingTail
         addSubview(label)

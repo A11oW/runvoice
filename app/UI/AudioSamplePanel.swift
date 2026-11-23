@@ -76,12 +76,12 @@ final class AudioSamplePanel: NSWindowController, NSWindowDelegate {
     private func build() {
         let content = window!.contentView!
         let title = NSTextField(labelWithString: "Запись голоса для настройки индикации")
-        title.font = .systemFont(ofSize: 15, weight: .semibold)
+        title.font = DesignTokens.Typography.sampleTitle
         let hint = NSTextField(wrappingLabelWithString: "Без распознавания и обработки. WAV и JSON с уровнями сохраняются локально. Автостоп через 60 секунд.")
-        hint.font = .systemFont(ofSize: 12)
+        hint.font = DesignTokens.Typography.small
         hint.textColor = .secondaryLabelColor
-        indicator.font = .systemFont(ofSize: 17)
-        timerLabel.font = .monospacedDigitSystemFont(ofSize: 15, weight: .medium)
+        indicator.font = DesignTokens.Typography.sampleIndicator
+        timerLabel.font = DesignTokens.Typography.sampleTimer
         timerLabel.identifier = NSUserInterfaceItemIdentifier("sample-timer")
         let meter = NSBox()
         meter.boxType = .custom
@@ -104,10 +104,10 @@ final class AudioSamplePanel: NSWindowController, NSWindowDelegate {
         let buttons = NSStackView(views: [recordButton, folderButton, chooseButton])
         buttons.orientation = .horizontal
         buttons.spacing = DesignTokens.SamplePanel.buttonsGap
-        pathLabel.font = .systemFont(ofSize: 11)
+        pathLabel.font = DesignTokens.Typography.footnote
         pathLabel.textColor = .secondaryLabelColor
         pathLabel.lineBreakMode = .byTruncatingMiddle
-        status.font = .systemFont(ofSize: 11)
+        status.font = DesignTokens.Typography.footnote
         status.textColor = .secondaryLabelColor
         let close = NSButton(title: "Закрыть", target: self, action: #selector(dismiss))
         close.keyEquivalent = "\u{1b}"

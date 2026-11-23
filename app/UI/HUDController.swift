@@ -423,7 +423,7 @@ final class HUDController {
         label.lineBreakMode = .byTruncatingTail
 
         transcriptLabel = NSTextField(wrappingLabelWithString: "")
-        transcriptLabel.font = .systemFont(ofSize: 13)
+        transcriptLabel.font = DesignTokens.HUDTranscript.font
         transcriptLabel.maximumNumberOfLines = previewOptions.lineCount
         transcriptLabel.lineBreakMode = .byWordWrapping
         transcriptLabel.textColor = NSColor(white: 1, alpha: 0.88)
@@ -431,7 +431,7 @@ final class HUDController {
 
         timerLabel = NSTextField(labelWithString: "")
         timerLabel.frame = NSRect(x: 50, y: 8, width: 44, height: 12)
-        timerLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        timerLabel.font = DesignTokens.HUD.timerFont
         timerLabel.textColor = NSColor(white: 1, alpha: 0.82)
         timerLabel.isHidden = true
 

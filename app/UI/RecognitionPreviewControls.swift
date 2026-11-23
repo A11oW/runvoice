@@ -57,7 +57,7 @@ final class RecognitionPreviewControls: NSStackView, NSTextFieldDelegate {
         countStepper.action = #selector(stepCount)
         let range = NSTextField(labelWithString: "1–10")
         range.textColor = .secondaryLabelColor
-        range.font = .systemFont(ofSize: 11)
+        range.font = DesignTokens.Typography.footnote
         let row = NSStackView(views: [countLabel, countField, countStepper, range, NSView()])
         row.orientation = .horizontal
         row.spacing = DesignTokens.Settings.previewRowGap
