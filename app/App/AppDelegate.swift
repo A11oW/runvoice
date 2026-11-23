@@ -303,9 +303,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             badge.translatesAutoresizingMaskIntoConstraints = false
             button.addSubview(badge)
             NSLayoutConstraint.activate([
-                badge.widthAnchor.constraint(equalToConstant: 7), badge.heightAnchor.constraint(equalToConstant: 7),
-                badge.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -1),
-                badge.topAnchor.constraint(equalTo: button.topAnchor, constant: 1)
+                badge.widthAnchor.constraint(equalToConstant: DesignTokens.StatusItem.badgeSize.width), badge.heightAnchor.constraint(equalToConstant: DesignTokens.StatusItem.badgeSize.height),
+                badge.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -DesignTokens.StatusItem.badgeInset),
+                badge.topAnchor.constraint(equalTo: button.topAnchor, constant: DesignTokens.StatusItem.badgeInset)
             ])
             updateBadge = badge
         }

@@ -55,7 +55,7 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 10
+        stack.spacing = DesignTokens.ProviderEditor.stackGap
         stack.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(stack)
 
@@ -85,7 +85,7 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
         let kindRow = NSStackView(views: [kindLabel, kindControl])
         kindRow.orientation = .horizontal
         kindRow.alignment = .centerY
-        kindRow.spacing = 12
+        kindRow.spacing = DesignTokens.ProviderEditor.kindRowGap
 
         providerField = NSTextField()
         providerField.placeholderString = "deepseek"
@@ -120,7 +120,7 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
         let testRow = NSStackView(views: [testButton, testLabel])
         testRow.orientation = .horizontal
         testRow.alignment = .centerY
-        testRow.spacing = 10
+        testRow.spacing = DesignTokens.ProviderEditor.testRowGap
 
         let cancel = NSButton(title: "Отмена", target: self, action: #selector(cancel))
         cancel.keyEquivalent = "\u{1b}"
@@ -130,7 +130,7 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
         save.bezelStyle = .rounded
         let footer = NSStackView(views: [cancel, save])
         footer.orientation = .horizontal
-        footer.spacing = 8
+        footer.spacing = DesignTokens.ProviderEditor.footerGap
         footer.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(footer)
 
@@ -143,13 +143,13 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
         }
 
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 18),
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 18),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -18),
+            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: DesignTokens.ProviderEditor.contentTop),
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: DesignTokens.ProviderEditor.contentSide),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -DesignTokens.ProviderEditor.contentSide),
 
-            footer.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -18),
-            footer.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: footer.topAnchor, constant: -12),
+            footer.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -DesignTokens.ProviderEditor.contentSide),
+            footer.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -DesignTokens.ProviderEditor.footerBottomInset),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: footer.topAnchor, constant: -DesignTokens.ProviderEditor.footerToStackGap),
         ])
 
         kindChanged()
@@ -166,7 +166,7 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
         let stack = NSStackView(views: [label(title), field])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 4
+        stack.spacing = DesignTokens.ProviderEditor.compactStackGap
         field.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         return stack
     }

@@ -87,23 +87,23 @@ final class AudioSamplePanel: NSWindowController, NSWindowDelegate {
         meter.boxType = .custom
         meter.borderWidth = 0
         meter.fillColor = NSColor(white: 0.07, alpha: 1)
-        meter.cornerRadius = 10
-        meter.contentViewMargins = NSSize(width: 12, height: 6)
+        meter.cornerRadius = DesignTokens.SamplePanel.meterRadius
+        meter.contentViewMargins = DesignTokens.SamplePanel.meterMargins
         meter.contentView = waveform
-        meter.widthAnchor.constraint(equalToConstant: 180).isActive = true
-        meter.heightAnchor.constraint(equalToConstant: 38).isActive = true
+        meter.widthAnchor.constraint(equalToConstant: DesignTokens.SamplePanel.meterSize.width).isActive = true
+        meter.heightAnchor.constraint(equalToConstant: DesignTokens.SamplePanel.meterSize.height).isActive = true
         waveform.setAccessibilityLabel("Уровень записываемого звука")
         let meterRow = NSStackView(views: [indicator, timerLabel, meter])
         meterRow.orientation = .horizontal
         meterRow.alignment = .centerY
-        meterRow.spacing = 12
+        meterRow.spacing = DesignTokens.SamplePanel.meterRowGap
         recordButton.target = self; recordButton.action = #selector(toggleRecording)
         recordButton.identifier = NSUserInterfaceItemIdentifier("record-audio-sample")
         folderButton.target = self; folderButton.action = #selector(openFolder)
         chooseButton.target = self; chooseButton.action = #selector(chooseFolder)
         let buttons = NSStackView(views: [recordButton, folderButton, chooseButton])
         buttons.orientation = .horizontal
-        buttons.spacing = 8
+        buttons.spacing = DesignTokens.SamplePanel.buttonsGap
         pathLabel.font = .systemFont(ofSize: 11)
         pathLabel.textColor = .secondaryLabelColor
         pathLabel.lineBreakMode = .byTruncatingMiddle
@@ -114,7 +114,7 @@ final class AudioSamplePanel: NSWindowController, NSWindowDelegate {
         let stack = NSStackView(views: [title, hint, meterRow, buttons, pathLabel, status])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 12
+        stack.spacing = DesignTokens.SamplePanel.stackGap
         for view in [stack, close] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
@@ -123,12 +123,12 @@ final class AudioSamplePanel: NSWindowController, NSWindowDelegate {
             view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: close.topAnchor, constant: -12),
-            close.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
-            close.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16)
+            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: DesignTokens.SamplePanel.topInset),
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: DesignTokens.SamplePanel.sideInset),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -DesignTokens.SamplePanel.sideInset),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: close.topAnchor, constant: -DesignTokens.SamplePanel.closeGap),
+            close.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -DesignTokens.SamplePanel.sideInset),
+            close.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -DesignTokens.SamplePanel.closeBottomInset)
         ])
     }
 

@@ -120,6 +120,97 @@ enum DesignTokens {
     enum StatusHint {
         static let bodyHeight: CGFloat = 42
         static let arrowHeight: CGFloat = 7
+        static let arrowHalfWidth: CGFloat = 7
+        static let arrowEdge: CGFloat = 14
+        static let arrowOverlap: CGFloat = 1
+        static let screenMargin: CGFloat = 16
+        static let screenEdge: CGFloat = 8
+        static let anchorGap: CGFloat = 4
+        static let textInset: CGFloat = 16
+        static let textWidthPadding: CGFloat = 32
+        static let labelHeight: CGFloat = 18
+        static let cornerRadius: CGFloat = 12
+    }
+
+    enum Transcribe {
+        static let modeRowGap: CGFloat = 8
+        static let badgesGap: CGFloat = 6
+        static let fileInfoGap: CGFloat = 2
+        static let topGap: CGFloat = 10
+        static let headerGap: CGFloat = 10
+        static let headerTop: CGFloat = 18
+        static let contentInset: CGFloat = 20
+        static let headerToDrop: CGFloat = 12
+        static let dropToStatus: CGFloat = 12
+        static let statusRowGap: CGFloat = 8
+        static let statusToSearch: CGFloat = 6
+        static let searchRowGap: CGFloat = 6
+        static let searchToScroll: CGFloat = 8
+        static let scrollToBottom: CGFloat = 10
+        static let bottomInset: CGFloat = 18
+        static let bottomGap: CGFloat = 8
+        static let presetRowGap: CGFloat = 8
+        static let promptHeaderGap: CGFloat = 8
+        static let promptButtonsGap: CGFloat = 8
+        static let promptContentGap: CGFloat = 6
+        static let promptContainerGap: CGFloat = 8
+        static let promptInset = NSSize(width: 6, height: 6)
+        static let textInset = NSSize(width: 8, height: 8)
+        static let accessorySize = NSSize(width: 320, height: 38)
+        static let accessoryGap: CGFloat = 8
+        static let accessoryInset: CGFloat = 16
+        static let tagRadius: CGFloat = 6
+        static let tagInsetX: CGFloat = 8
+        static let tagInsetY: CGFloat = 3
+        static let cellInset: CGFloat = 12
+        static let modePopupWidth: CGFloat = 170
+        static let formatPopupWidth: CGFloat = 170
+        static let presetPopupWidth: CGFloat = 180
+        static let searchFieldWidth: CGFloat = 240
+        static let searchButtonWidth: CGFloat = 30
+        static let promptHeight: CGFloat = 76
+        static let dropHeight: CGFloat = 76
+        static let scrollMinHeight: CGFloat = 140
+        static let highlightInset: CGFloat = 1
+        static let highlightRadius: CGFloat = 10
+    }
+
+    enum SamplePanel {
+        static let meterRadius: CGFloat = 10
+        static let meterMargins = NSSize(width: 12, height: 6)
+        static let meterSize = NSSize(width: 180, height: 38)
+        static let meterRowGap: CGFloat = 12
+        static let buttonsGap: CGFloat = 8
+        static let stackGap: CGFloat = 12
+        static let topInset: CGFloat = 20
+        static let sideInset: CGFloat = 20
+        static let closeGap: CGFloat = 12
+        static let closeBottomInset: CGFloat = 16
+    }
+
+    enum ProviderEditor {
+        static let stackGap: CGFloat = 10
+        static let kindRowGap: CGFloat = 12
+        static let testRowGap: CGFloat = 10
+        static let footerGap: CGFloat = 8
+        static let compactStackGap: CGFloat = 4
+        static let contentTop: CGFloat = 18
+        static let contentSide: CGFloat = 18
+        static let footerBottomInset: CGFloat = 16
+        static let footerToStackGap: CGFloat = 12
+    }
+
+    enum UpdateCard {
+        static let textOrigin = NSPoint(x: 20, y: 50)
+        static let textWidth: CGFloat = 400
+        static let textHeight: CGFloat = 55
+        static let buttonOrigin = NSPoint(x: 235, y: 12)
+        static let buttonSize = NSSize(width: 185, height: 28)
+    }
+
+    enum StatusItem {
+        static let badgeSize = NSSize(width: 7, height: 7)
+        static let badgeInset: CGFloat = 1
     }
 }
 

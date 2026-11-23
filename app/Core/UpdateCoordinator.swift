@@ -75,9 +75,9 @@ final class UpdateCoordinator {
         let panel = NSPanel(contentRect: NSRect(origin: .zero, size: DesignTokens.Window.updateCard), styleMask: [.titled], backing: .buffered, defer: false)
         panel.title = "Обновление Runvoice"
         let text = NSTextField(wrappingLabelWithString: "Дождитесь завершения диктовки, записи, загрузки моделей и API-запросов. Диктовка на паузе тоже считается занятой.")
-        text.frame = NSRect(x: 20,y: 50,width: 400,height: 55)
+        text.frame = NSRect(origin: DesignTokens.UpdateCard.textOrigin, size: NSSize(width: DesignTokens.UpdateCard.textWidth, height: DesignTokens.UpdateCard.textHeight))
         let button = NSButton(title: "Отменить ожидание", target: self, action: #selector(cancelWaiting))
-        button.frame = NSRect(x: 235,y: 12,width: 185,height: 28)
+        button.frame = NSRect(origin: DesignTokens.UpdateCard.buttonOrigin, size: DesignTokens.UpdateCard.buttonSize)
         panel.contentView?.addSubview(text); panel.contentView?.addSubview(button)
         waitPanel = panel; panel.center(); panel.makeKeyAndOrderFront(nil)
     }

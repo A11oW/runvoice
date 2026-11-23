@@ -6,11 +6,11 @@ struct StatusHintLayout {
     let arrowX: CGFloat
 
     init(width: CGFloat, anchor: NSRect, visibleFrame: NSRect) {
-        let width = min(width, visibleFrame.width - 16)
-        let x = max(visibleFrame.minX + 8, min(anchor.midX - width / 2, visibleFrame.maxX - 8 - width))
-        frame = NSRect(x: x, y: anchor.minY - 4 - DesignTokens.StatusHint.bodyHeight - DesignTokens.StatusHint.arrowHeight,
+        let width = min(width, visibleFrame.width - DesignTokens.StatusHint.screenMargin)
+        let x = max(visibleFrame.minX + DesignTokens.StatusHint.screenEdge, min(anchor.midX - width / 2, visibleFrame.maxX - DesignTokens.StatusHint.screenEdge - width))
+        frame = NSRect(x: x, y: anchor.minY - DesignTokens.StatusHint.anchorGap - DesignTokens.StatusHint.bodyHeight - DesignTokens.StatusHint.arrowHeight,
                        width: width, height: DesignTokens.StatusHint.bodyHeight + DesignTokens.StatusHint.arrowHeight)
-        arrowX = max(14, min(anchor.midX - x, width - 14))
+        arrowX = max(DesignTokens.StatusHint.arrowEdge, min(anchor.midX - x, width - DesignTokens.StatusHint.arrowEdge))
     }
 }
 
@@ -80,12 +80,12 @@ final class StatusHintController {
 
     private func layout(shortcut: String) {
         hintView.label.stringValue = "Для диктовки нажмите \(shortcut)"
-        let layout = StatusHintLayout(width: ceil(hintView.label.fittingSize.width) + 32,
+        let layout = StatusHintLayout(width: ceil(hintView.label.fittingSize.width) + DesignTokens.StatusHint.textWidthPadding,
                                       anchor: anchor, visibleFrame: visibleFrame)
         panel.setFrame(layout.frame, display: false)
         hintView.arrowX = layout.arrowX
-        hintView.label.frame = NSRect(x: 16, y: (DesignTokens.StatusHint.bodyHeight - 18) / 2,
-                                       width: layout.frame.width - 32, height: 18)
+        hintView.label.frame = NSRect(x: DesignTokens.StatusHint.textInset, y: (DesignTokens.StatusHint.bodyHeight - DesignTokens.StatusHint.labelHeight) / 2,
+                                       width: layout.frame.width - DesignTokens.StatusHint.textWidthPadding, height: DesignTokens.StatusHint.labelHeight)
         panel.setAccessibilityLabel(text)
         hintView.needsDisplay = true
     }
@@ -127,11 +127,11 @@ private final class StatusHintView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         NSColor(white: 0.035, alpha: 0.98).setFill()
         NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: bounds.width, height: DesignTokens.StatusHint.bodyHeight),
-                     xRadius: 12, yRadius: 12).fill()
+                     xRadius: DesignTokens.StatusHint.cornerRadius, yRadius: DesignTokens.StatusHint.cornerRadius).fill()
         let arrow = NSBezierPath()
-        arrow.move(to: NSPoint(x: arrowX - 7, y: DesignTokens.StatusHint.bodyHeight - 1))
+        arrow.move(to: NSPoint(x: arrowX - DesignTokens.StatusHint.arrowHalfWidth, y: DesignTokens.StatusHint.bodyHeight - DesignTokens.StatusHint.arrowOverlap))
         arrow.line(to: NSPoint(x: arrowX, y: bounds.maxY))
-        arrow.line(to: NSPoint(x: arrowX + 7, y: DesignTokens.StatusHint.bodyHeight - 1))
+        arrow.line(to: NSPoint(x: arrowX + DesignTokens.StatusHint.arrowHalfWidth, y: DesignTokens.StatusHint.bodyHeight - DesignTokens.StatusHint.arrowOverlap))
         arrow.close()
         arrow.fill()
     }

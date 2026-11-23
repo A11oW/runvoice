@@ -221,19 +221,19 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         modePopup.selectItem(at: mode.rawValue)
         modePopup.target = self
         modePopup.action = #selector(modeChanged)
-        modePopup.widthAnchor.constraint(equalToConstant: 170).isActive = true
+        modePopup.widthAnchor.constraint(equalToConstant: DesignTokens.Transcribe.modePopupWidth).isActive = true
 
         let modeRow = NSStackView(views: [modeLabel, modePopup])
         modeRow.orientation = .horizontal
         modeRow.alignment = .centerY
-        modeRow.spacing = 8
+        modeRow.spacing = DesignTokens.Transcribe.modeRowGap
 
         let badgesSpacer = NSView()
         badgesSpacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let badgesRow = NSStackView(views: [modelBadge, languageBadge, aiBadge, badgesSpacer])
         badgesRow.orientation = .horizontal
         badgesRow.alignment = .centerY
-        badgesRow.spacing = 6
+        badgesRow.spacing = DesignTokens.Transcribe.badgesGap
 
         chooseButton.title = "Выбрать аудиофайл…"
         chooseButton.target = self
@@ -260,13 +260,13 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         fileInfoStack = NSStackView(views: [fileLabel, fileMetaLabel])
         fileInfoStack.orientation = .vertical
         fileInfoStack.alignment = .leading
-        fileInfoStack.spacing = 2
+        fileInfoStack.spacing = DesignTokens.Transcribe.fileInfoGap
         fileInfoStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
 
         let top = NSStackView(views: [chooseButton, fileInfoStack, cancelButton])
         top.orientation = .horizontal
         top.alignment = .centerY
-        top.spacing = 10
+        top.spacing = DesignTokens.Transcribe.topGap
         top.detachesHiddenViews = true
 
         promptToggle.title = "Промпт саммари ▸"
@@ -284,18 +284,18 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         let promptHeader = NSStackView(views: [promptToggle, promptHeaderSpacer, promptCountLabel])
         promptHeader.orientation = .horizontal
         promptHeader.alignment = .centerY
-        promptHeader.spacing = 8
+        promptHeader.spacing = DesignTokens.Transcribe.promptHeaderGap
 
         let promptScroll = NSTextView.scrollableTextView()
         promptScroll.hasVerticalScroller = true
         promptScroll.autohidesScrollers = true
         promptScroll.borderType = .bezelBorder
-        promptScroll.heightAnchor.constraint(equalToConstant: 76).isActive = true
+        promptScroll.heightAnchor.constraint(equalToConstant: DesignTokens.Transcribe.promptHeight).isActive = true
 
         promptView = promptScroll.documentView as! NSTextView
         promptView.isRichText = false
         promptView.font = .systemFont(ofSize: 12)
-        promptView.textContainerInset = NSSize(width: 6, height: 6)
+        promptView.textContainerInset = DesignTokens.Transcribe.promptInset
         promptView.setAccessibilityLabel("Промпт саммари")
 
         let promptHint = NSTextField(labelWithString:
@@ -317,11 +317,11 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
 
         let promptButtons = NSStackView(views: [promptResetButton, promptSaveButton])
         promptButtons.orientation = .horizontal
-        promptButtons.spacing = 8
+        promptButtons.spacing = DesignTokens.Transcribe.promptButtonsGap
 
         promptContent.orientation = .vertical
         promptContent.alignment = .leading
-        promptContent.spacing = 6
+        promptContent.spacing = DesignTokens.Transcribe.promptContentGap
         promptContent.detachesHiddenViews = true
         promptContent.addArrangedSubview(promptScroll)
         promptContent.addArrangedSubview(promptHint)
@@ -338,16 +338,16 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         presetPopup.addItems(withTitles: ["По умолчанию", "Кратко", "Тезисы", "Задачи", "Свой…"])
         presetPopup.target = self
         presetPopup.action = #selector(presetChanged)
-        presetPopup.widthAnchor.constraint(equalToConstant: 180).isActive = true
+        presetPopup.widthAnchor.constraint(equalToConstant: DesignTokens.Transcribe.presetPopupWidth).isActive = true
         let presetRow = NSStackView(views: [presetLabel, presetPopup])
         presetRow.orientation = .horizontal
         presetRow.alignment = .centerY
-        presetRow.spacing = 8
+        presetRow.spacing = DesignTokens.Transcribe.presetRowGap
 
         promptContainer = NSStackView(views: [presetRow, promptHeader, promptContent])
         promptContainer.orientation = .vertical
         promptContainer.alignment = .leading
-        promptContainer.spacing = 8
+        promptContainer.spacing = DesignTokens.Transcribe.promptContainerGap
         promptContainer.detachesHiddenViews = true
         promptContainer.isHidden = true
 
@@ -359,7 +359,7 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         let headerStack = NSStackView(views: [modeRow, badgesRow, top, promptContainer])
         headerStack.orientation = .vertical
         headerStack.alignment = .leading
-        headerStack.spacing = 10
+        headerStack.spacing = DesignTokens.Transcribe.headerGap
         headerStack.detachesHiddenViews = true
         headerStack.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(headerStack)
@@ -400,26 +400,26 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         let statusRow = NSStackView(views: [spinner, statusLabel, retryButton, logButton])
         statusRow.orientation = .horizontal
         statusRow.alignment = .centerY
-        statusRow.spacing = 8
+        statusRow.spacing = DesignTokens.Transcribe.statusRowGap
         statusRow.detachesHiddenViews = true
         statusRow.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(statusRow)
 
         searchField.placeholderString = "Поиск по тексту"
         searchField.delegate = self
-        searchField.widthAnchor.constraint(equalToConstant: 240).isActive = true
+        searchField.widthAnchor.constraint(equalToConstant: DesignTokens.Transcribe.searchFieldWidth).isActive = true
 
         searchPrevButton.title = "‹"
         searchPrevButton.target = self
         searchPrevButton.action = #selector(previousMatch)
         searchPrevButton.bezelStyle = .rounded
-        searchPrevButton.widthAnchor.constraint(equalToConstant: 30).isActive = true
+        searchPrevButton.widthAnchor.constraint(equalToConstant: DesignTokens.Transcribe.searchButtonWidth).isActive = true
 
         searchNextButton.title = "›"
         searchNextButton.target = self
         searchNextButton.action = #selector(nextMatch)
         searchNextButton.bezelStyle = .rounded
-        searchNextButton.widthAnchor.constraint(equalToConstant: 30).isActive = true
+        searchNextButton.widthAnchor.constraint(equalToConstant: DesignTokens.Transcribe.searchButtonWidth).isActive = true
 
         searchCountLabel.font = .monospacedDigitSystemFont(ofSize: 10, weight: .regular)
         searchCountLabel.textColor = .secondaryLabelColor
@@ -429,7 +429,7 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
                                         searchNextButton, searchCountLabel])
         searchRow.orientation = .horizontal
         searchRow.alignment = .centerY
-        searchRow.spacing = 6
+        searchRow.spacing = DesignTokens.Transcribe.searchRowGap
         searchRow.isHidden = true
         searchRow.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(searchRow)
@@ -447,7 +447,7 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         textView.isSelectable = true
         textView.isRichText = false
         textView.font = .systemFont(ofSize: 14)
-        textView.textContainerInset = NSSize(width: 8, height: 8)
+        textView.textContainerInset = DesignTokens.Transcribe.textInset
         textView.setAccessibilityLabel("Распознанный текст")
         content.addSubview(scroll)
 
@@ -489,39 +489,39 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
                                          saveButton, openEditorButton, copyButton, clearButton])
         bottom.orientation = .horizontal
         bottom.alignment = .centerY
-        bottom.spacing = 8
+        bottom.spacing = DesignTokens.Transcribe.bottomGap
         bottom.detachesHiddenViews = true
         bottom.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(bottom)
 
-        dropHeight = dropView.heightAnchor.constraint(equalToConstant: 76)
+        dropHeight = dropView.heightAnchor.constraint(equalToConstant: DesignTokens.Transcribe.dropHeight)
         NSLayoutConstraint.activate([
-            headerStack.topAnchor.constraint(equalTo: content.topAnchor, constant: 18),
-            headerStack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
-            headerStack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            headerStack.topAnchor.constraint(equalTo: content.topAnchor, constant: DesignTokens.Transcribe.headerTop),
+            headerStack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: DesignTokens.Transcribe.contentInset),
+            headerStack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -DesignTokens.Transcribe.contentInset),
 
-            dropView.topAnchor.constraint(equalTo: headerStack.bottomAnchor, constant: 12),
-            dropView.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
-            dropView.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            dropView.topAnchor.constraint(equalTo: headerStack.bottomAnchor, constant: DesignTokens.Transcribe.headerToDrop),
+            dropView.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: DesignTokens.Transcribe.contentInset),
+            dropView.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -DesignTokens.Transcribe.contentInset),
             dropHeight,
 
-            statusRow.topAnchor.constraint(equalTo: dropView.bottomAnchor, constant: 12),
-            statusRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
-            statusRow.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            statusRow.topAnchor.constraint(equalTo: dropView.bottomAnchor, constant: DesignTokens.Transcribe.dropToStatus),
+            statusRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: DesignTokens.Transcribe.contentInset),
+            statusRow.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -DesignTokens.Transcribe.contentInset),
 
-            searchRow.topAnchor.constraint(equalTo: statusRow.bottomAnchor, constant: 6),
-            searchRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
-            searchRow.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            searchRow.topAnchor.constraint(equalTo: statusRow.bottomAnchor, constant: DesignTokens.Transcribe.statusToSearch),
+            searchRow.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: DesignTokens.Transcribe.contentInset),
+            searchRow.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -DesignTokens.Transcribe.contentInset),
 
-            scroll.topAnchor.constraint(equalTo: searchRow.bottomAnchor, constant: 8),
-            scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
-            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
-            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 140),
+            scroll.topAnchor.constraint(equalTo: searchRow.bottomAnchor, constant: DesignTokens.Transcribe.searchToScroll),
+            scroll.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: DesignTokens.Transcribe.contentInset),
+            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -DesignTokens.Transcribe.contentInset),
+            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: DesignTokens.Transcribe.scrollMinHeight),
 
-            bottom.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 10),
-            bottom.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
-            bottom.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
-            bottom.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -18),
+            bottom.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: DesignTokens.Transcribe.scrollToBottom),
+            bottom.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: DesignTokens.Transcribe.contentInset),
+            bottom.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -DesignTokens.Transcribe.contentInset),
+            bottom.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -DesignTokens.Transcribe.bottomInset),
         ])
 
         promptView.string = SettingsStore.load().promptSummary
@@ -904,16 +904,16 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         formatLabel.textColor = .secondaryLabelColor
         let formatPopup = NSPopUpButton()
         formatPopup.addItems(withTitles: ["Текст (.txt)", "Markdown (.md)"])
-        formatPopup.widthAnchor.constraint(equalToConstant: 170).isActive = true
-        let accessory = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 38))
+        formatPopup.widthAnchor.constraint(equalToConstant: DesignTokens.Transcribe.formatPopupWidth).isActive = true
+        let accessory = NSView(frame: NSRect(origin: .zero, size: DesignTokens.Transcribe.accessorySize))
         let accessoryStack = NSStackView(views: [formatLabel, formatPopup])
         accessoryStack.orientation = .horizontal
         accessoryStack.alignment = .centerY
-        accessoryStack.spacing = 8
+        accessoryStack.spacing = DesignTokens.Transcribe.accessoryGap
         accessoryStack.translatesAutoresizingMaskIntoConstraints = false
         accessory.addSubview(accessoryStack)
         NSLayoutConstraint.activate([
-            accessoryStack.leadingAnchor.constraint(equalTo: accessory.leadingAnchor, constant: 16),
+            accessoryStack.leadingAnchor.constraint(equalTo: accessory.leadingAnchor, constant: DesignTokens.Transcribe.accessoryInset),
             accessoryStack.centerYAnchor.constraint(equalTo: accessory.centerYAnchor),
         ])
         panel.accessoryView = accessory
@@ -1339,16 +1339,16 @@ final class BadgeView: NSView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.cornerRadius = 6
+        layer?.cornerRadius = DesignTokens.Transcribe.tagRadius
         label.font = .systemFont(ofSize: 10, weight: .medium)
         label.lineBreakMode = .byTruncatingTail
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
-            label.topAnchor.constraint(equalTo: topAnchor, constant: 3),
-            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -3),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: DesignTokens.Transcribe.tagInsetX),
+            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -DesignTokens.Transcribe.tagInsetX),
+            label.topAnchor.constraint(equalTo: topAnchor, constant: DesignTokens.Transcribe.tagInsetY),
+            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -DesignTokens.Transcribe.tagInsetY),
         ])
         setContentHuggingPriority(.required, for: .horizontal)
         setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
@@ -1409,8 +1409,8 @@ final class AudioDropView: NSView {
         NSLayoutConstraint.activate([
             label.centerXAnchor.constraint(equalTo: centerXAnchor),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
-            label.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 12),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -12),
+            label.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: DesignTokens.Transcribe.cellInset),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -DesignTokens.Transcribe.cellInset),
         ])
     }
 
@@ -1419,8 +1419,8 @@ final class AudioDropView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let rect = bounds.insetBy(dx: 1, dy: 1)
-        let path = NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10)
+        let rect = bounds.insetBy(dx: DesignTokens.Transcribe.highlightInset, dy: DesignTokens.Transcribe.highlightInset)
+        let path = NSBezierPath(roundedRect: rect, xRadius: DesignTokens.Transcribe.highlightRadius, yRadius: DesignTokens.Transcribe.highlightRadius)
         if highlighted {
             NSColor.controlAccentColor.withAlphaComponent(0.08).setFill()
             path.fill()
