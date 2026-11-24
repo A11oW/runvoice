@@ -171,6 +171,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         default: break
         }
+        // Снимок показывает активные контролы. Обычная политика активации и явная
+        // активация приложения делают окно ключевым предсказуемо; на вид окон это
+        // не влияет, процесс завершается сразу после съёмки.
+        NSApp.setActivationPolicy(.regular)
+        NSRunningApplication.current.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
         setupStatusItem()
         hud = HUDController()
         let countIndex = arguments.firstIndex(of: "--snapshot-preview-lines")
@@ -484,9 +489,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         capture(0)
     }
 
-    private func whenKey(_ window: NSWindow?, attempts: Int = 40, _ body: @escaping () -> Void) {
+    private func whenKey(_ window: NSWindow?, attempts: Int = 200, _ body: @escaping () -> Void) {
         guard let window, !window.isKeyWindow, attempts > 0 else { body(); return }
-        NSApp.activate(ignoringOtherApps: true)
+        if !NSRunningApplication.current.isActive {
+            NSRunningApplication.current.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+        }
         window.makeKeyAndOrderFront(nil)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
             self?.whenKey(window, attempts: attempts - 1, body)
