@@ -31,7 +31,7 @@ enum HUDTranscriptLayout {
         let attributes: [NSAttributedString.Key: Any] = [.font: DesignTokens.HUDTranscript.font, .paragraphStyle: paragraph]
         let storage = NSTextStorage()
         let manager = NSLayoutManager()
-        let measuredWidth = max(20, width - 4)
+        let measuredWidth = max(DesignTokens.HUDTranscript.measureMinWidth, width - DesignTokens.HUDTranscript.measureInset)
         let container = NSTextContainer(size: NSSize(width: measuredWidth, height: .greatestFiniteMagnitude))
         container.lineFragmentPadding = 0
         manager.addTextContainer(container)

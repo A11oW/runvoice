@@ -6,7 +6,7 @@ struct HUDPlacement {
     let growsUpward: Bool
 
     static func calculate(size: NSSize, anchor: NSRect, visibleFrame: NSRect) -> HUDPlacement {
-        let frame = visibleFrame.insetBy(dx: 8, dy: 8)
+        let frame = visibleFrame.insetBy(dx: DesignTokens.HUD.placementMargin, dy: DesignTokens.HUD.placementMargin)
         let gap: CGFloat = 10
         let x = max(frame.minX, min(anchor.midX - size.width / 2, frame.maxX - size.width))
         let below = anchor.minY - gap - size.height
@@ -26,7 +26,7 @@ struct HUDSessionPosition {
     let growsUpward: Bool
 
     var availableHeight: CGFloat {
-        growsUpward ? visibleFrame.maxY - 8 - attachment.y : attachment.y - visibleFrame.minY - 8
+        growsUpward ? visibleFrame.maxY - DesignTokens.HUD.placementMargin - attachment.y : attachment.y - visibleFrame.minY - DesignTokens.HUD.placementMargin
     }
 
     init(anchor: NSRect, visibleFrame: NSRect, reservedSize: NSSize) {

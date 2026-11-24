@@ -41,10 +41,10 @@ final class WaveformView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         NSColor(white: 1, alpha: DesignTokens.Color.hudSpectrumAlpha).setFill()
         let step = bounds.width / CGFloat(WaveformLevels.count)
-        let barWidth = min(2, max(1, step - 1.5))
+        let barWidth = min(DesignTokens.HUD.barMaxWidth, max(DesignTokens.HUD.barMinWidth, step - DesignTokens.HUD.barGap))
         for (index, level) in current.levels.enumerated() {
             // Более заметный отклик спокойной речи; аудио для модели не усиливается.
-            let height = 1 + sqrt(level) * max(0, bounds.height - 1)
+            let height = DesignTokens.HUD.barMinHeight + sqrt(level) * max(0, bounds.height - DesignTokens.HUD.barMinHeight)
             let rect = NSRect(x: CGFloat(index) * step + (step - barWidth) / 2,
                               y: (bounds.height - height) / 2, width: barWidth, height: height)
             NSBezierPath(roundedRect: rect, xRadius: barWidth / 2, yRadius: barWidth / 2).fill()

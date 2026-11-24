@@ -26,7 +26,7 @@ final class HUDStatusIconView: NSView {
         guard native != symbolName else { return }
         symbolName = native
         imageView.image = NSImage(systemSymbolName: native, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 20, weight: .regular))
+            .withSymbolConfiguration(.init(pointSize: DesignTokens.HUD.iconSize, weight: .regular))
     }
 
     override func layout() {

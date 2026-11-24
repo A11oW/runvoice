@@ -278,11 +278,56 @@ enum DesignTokens {
         static let applicationIconSize: CGFloat = 16
         static let spectrumSize = NSSize(width: 72, height: 24)
         static let titleFont = NSFont.systemFont(ofSize: 12, weight: .medium)
+        static let screenMargin: CGFloat = 16
+        static let transcriptReserve: CGFloat = 10
+        static let transcriptPadding: CGFloat = 4
+        static let bodyBottomPadding: CGFloat = 6
+        static let textMinWidth: CGFloat = 40
+        static let iconCenterOffset: CGFloat = 10
+        static let spinnerInset: CGFloat = 2
+        static let spinnerCenterOffset: CGFloat = 8
+        static let spinnerSize: CGFloat = 16
+        static let applicationIconX: CGFloat = 42
+        static let applicationIconCenterOffset: CGFloat = 8
+        static let titleXWithApplication: CGFloat = 64
+        static let transcriptBottom: CGFloat = 10
+        static let timerWidth: CGFloat = 56
+        static let spectrumMinWidth: CGFloat = 12
+        static let spectrumReserve: CGFloat = 122
+        static let initialTextX: CGFloat = 50
+        static let initialLabelY: CGFloat = 22
+        static let initialLabelInset: CGFloat = 66
+        static let initialLabelHeight: CGFloat = 20
+        static let initialTimerY: CGFloat = 8
+        static let initialTimerWidth: CGFloat = 44
+        static let initialTimerHeight: CGFloat = 12
+        static let stopDiameter: CGFloat = 10
+        static let stopRadius: CGFloat = 1.5
+        static let pauseBarWidth: CGFloat = 4
+        static let pauseBarOffset: CGFloat = 8
+        static let pauseBarMorph: CGFloat = 2
+        static let pauseBarOuterMorph: CGFloat = 3
+        static let auraGap: CGFloat = 1.5
+        static let spinnerSegments = 12
+        static let spinnerRadiusInset: CGFloat = 1
+        static let spinnerLineWidth: CGFloat = 1.5
+        static let spinnerRadiusRatio: CGFloat = 0.58
+        static let barMinWidth: CGFloat = 1
+        static let barMaxWidth: CGFloat = 2
+        static let barGap: CGFloat = 1.5
+        static let barMinHeight: CGFloat = 1
+        static let placementMargin: CGFloat = 8
+        static let iconGap: CGFloat = 8
+        static let applicationGap: CGFloat = 6
+        static let transcriptGap: CGFloat = 8
+        static let maximumHeightPadding: CGFloat = 2
         static let timerFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
     }
 
     enum HUDTranscript {
         static let font = NSFont.systemFont(ofSize: 13)
+        static let measureMinWidth: CGFloat = 20
+        static let measureInset: CGFloat = 4
         static let lineHeight = ceil(NSLayoutManager().defaultLineHeight(for: font))
     }
 

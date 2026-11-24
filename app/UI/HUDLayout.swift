@@ -2,12 +2,12 @@ import AppKit
 
 enum HUDLayout {
     static func compactWidth(titleWidth: CGFloat, showsApplication: Bool, maximum: CGFloat) -> CGFloat {
-        let leading = DesignTokens.HUD.padding + DesignTokens.HUD.iconSize + 8 + (showsApplication ? DesignTokens.HUD.applicationIconSize + 6 : 0)
+        let leading = DesignTokens.HUD.padding + DesignTokens.HUD.iconSize + DesignTokens.HUD.iconGap + (showsApplication ? DesignTokens.HUD.applicationIconSize + DesignTokens.HUD.applicationGap : 0)
         return min(maximum, leading + ceil(titleWidth) + DesignTokens.HUD.padding)
     }
 
     static func maximumHeight(lines: Int) -> CGFloat {
-        DesignTokens.HUD.rowHeight + 8 + CGFloat(RecognitionPreview.clamp(lines)) * DesignTokens.HUDTranscript.lineHeight + 2
+        DesignTokens.HUD.rowHeight + DesignTokens.HUD.transcriptGap + CGFloat(RecognitionPreview.clamp(lines)) * DesignTokens.HUDTranscript.lineHeight + DesignTokens.HUD.maximumHeightPadding
     }
 }
 

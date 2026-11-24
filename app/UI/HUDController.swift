@@ -61,9 +61,9 @@ final class HUDController {
         let anchor = NSRect(origin: mouseLocation, size: .zero)
         let visible = screen(for: anchor)?.visibleFrame
             ?? NSRect(origin: .zero, size: DesignTokens.Window.fallbackScreen)
-        let width = min(cardWidth, visible.width - 16)
+        let width = min(cardWidth, visible.width - DesignTokens.HUD.screenMargin)
         sessionPosition = HUDSessionPosition(anchor: anchor, visibleFrame: visible,
-                                             reservedSize: NSSize(width: width, height: min(maximumHeight, visible.height - 16)))
+                                             reservedSize: NSSize(width: width, height: min(maximumHeight, visible.height - DesignTokens.HUD.screenMargin)))
     }
 
     func setPreviewOptions(_ options: RecognitionPreview) {
@@ -318,13 +318,13 @@ final class HUDController {
     private func layout(_ content: HUDContent) {
         if sessionPosition == nil { beginSession(mouseLocation: NSEvent.mouseLocation) }
         let showTranscript = previewOptions.enabled && content.showLevel && !content.transcript.isEmpty
-        let maximumWidth = min(cardWidth, (sessionPosition?.visibleFrame.width ?? DesignTokens.Window.fallbackScreen.width) - 16)
+        let maximumWidth = min(cardWidth, (sessionPosition?.visibleFrame.width ?? DesignTokens.Window.fallbackScreen.width) - DesignTokens.HUD.screenMargin)
         let showsApplication = content.delivery?.application != nil
         let width = content.showLevel ? maximumWidth
             : HUDLayout.compactWidth(titleWidth: label.fittingSize.width, showsApplication: showsApplication, maximum: maximumWidth)
-        let textWidth = max(40, width - DesignTokens.HUD.padding * 2)
+        let textWidth = max(DesignTokens.HUD.textMinWidth, width - DesignTokens.HUD.padding * 2)
         let availableHeight = sessionPosition?.availableHeight ?? DesignTokens.Window.fallbackScreen.height
-        let linesOnScreen = max(1, Int((availableHeight - DesignTokens.HUD.rowHeight - 10) / DesignTokens.HUDTranscript.lineHeight))
+        let linesOnScreen = max(1, Int((availableHeight - DesignTokens.HUD.rowHeight - DesignTokens.HUD.transcriptReserve) / DesignTokens.HUDTranscript.lineHeight))
         let lineCount = min(previewOptions.lineCount, linesOnScreen)
         transcriptLabel.maximumNumberOfLines = lineCount
         if measuredTranscript != content.transcript || measuredWidth != textWidth || measuredLineCount != lineCount {
@@ -338,28 +338,28 @@ final class HUDController {
             // При записи карточка только растёт до выбранного числа строк и больше
             // не сжимается вслед за короткой/пересмотренной гипотезой.
             if showTranscript { reservedTranscriptLines = min(lineCount, max(reservedTranscriptLines, snippet.lines)) }
-            transcriptHeight = showTranscript ? CGFloat(reservedTranscriptLines) * DesignTokens.HUDTranscript.lineHeight + 4 : 0
+            transcriptHeight = showTranscript ? CGFloat(reservedTranscriptLines) * DesignTokens.HUDTranscript.lineHeight + DesignTokens.HUD.transcriptPadding : 0
         }
         transcriptLabel.isHidden = !showTranscript
-        bodyHeight = showTranscript ? DesignTokens.HUD.rowHeight + transcriptHeight + 6 : DesignTokens.HUD.rowHeight
+        bodyHeight = showTranscript ? DesignTokens.HUD.rowHeight + transcriptHeight + DesignTokens.HUD.bodyBottomPadding : DesignTokens.HUD.rowHeight
         let height = bodyHeight
         if panel.frame.size != NSSize(width: width, height: height) {
             panel.setContentSize(NSSize(width: width, height: height))
             bubble.frame = NSRect(x: 0, y: 0, width: width, height: height)
         }
         let centerY = height - DesignTokens.HUD.rowHeight / 2
-        iconView.frame = NSRect(x: DesignTokens.HUD.padding, y: centerY - 10, width: 20, height: 20)
-        spinner.frame = NSRect(x: DesignTokens.HUD.padding + 2, y: centerY - 8, width: 16, height: 16)
-        applicationIconView.frame = NSRect(x: 42, y: centerY - 8, width: 16, height: 16)
-        let titleX: CGFloat = showsApplication ? 64 : 42
+        iconView.frame = NSRect(x: DesignTokens.HUD.padding, y: centerY - DesignTokens.HUD.iconCenterOffset, width: DesignTokens.HUD.iconSize, height: DesignTokens.HUD.iconSize)
+        spinner.frame = NSRect(x: DesignTokens.HUD.padding + DesignTokens.HUD.spinnerInset, y: centerY - DesignTokens.HUD.spinnerCenterOffset, width: DesignTokens.HUD.spinnerSize, height: DesignTokens.HUD.spinnerSize)
+        applicationIconView.frame = NSRect(x: DesignTokens.HUD.applicationIconX, y: centerY - DesignTokens.HUD.applicationIconCenterOffset, width: DesignTokens.HUD.applicationIconSize, height: DesignTokens.HUD.applicationIconSize)
+        let titleX: CGFloat = showsApplication ? DesignTokens.HUD.titleXWithApplication : DesignTokens.HUD.applicationIconX
         let titleHeight = ceil(label.fittingSize.height)
         label.frame = NSRect(x: titleX, y: centerY - titleHeight / 2,
                              width: max(0, width - titleX - DesignTokens.HUD.padding), height: titleHeight)
-        transcriptLabel.frame = NSRect(x: DesignTokens.HUD.padding, y: 10, width: textWidth, height: transcriptHeight)
+        transcriptLabel.frame = NSRect(x: DesignTokens.HUD.padding, y: DesignTokens.HUD.transcriptBottom, width: textWidth, height: transcriptHeight)
         let timerHeight = ceil(timerLabel.fittingSize.height)
-        timerLabel.frame = NSRect(x: DesignTokens.HUD.timerX, y: centerY - timerHeight / 2, width: 56, height: timerHeight)
+        timerLabel.frame = NSRect(x: DesignTokens.HUD.timerX, y: centerY - timerHeight / 2, width: DesignTokens.HUD.timerWidth, height: timerHeight)
         if content.showLevel {
-            let spectrumWidth = min(DesignTokens.HUD.spectrumSize.width, max(12, width - 122))
+            let spectrumWidth = min(DesignTokens.HUD.spectrumSize.width, max(DesignTokens.HUD.spectrumMinWidth, width - DesignTokens.HUD.spectrumReserve))
             waveform.frame = NSRect(x: width - DesignTokens.HUD.padding - spectrumWidth,
                                     y: centerY - DesignTokens.HUD.spectrumSize.height / 2,
                                     width: spectrumWidth, height: DesignTokens.HUD.spectrumSize.height)
@@ -409,15 +409,15 @@ final class HUDController {
         pauseButton.isBordered = false
         pausePanel = makeActionPanel(button: pauseButton)
 
-        iconView = HUDStatusIconView(frame: NSRect(x: 0, y: 0, width: 20, height: 20))
-        spinner = HUDSpinnerView(frame: NSRect(x: 0, y: 0, width: 16, height: 16))
+        iconView = HUDStatusIconView(frame: NSRect(x: 0, y: 0, width: DesignTokens.HUD.iconSize, height: DesignTokens.HUD.iconSize))
+        spinner = HUDSpinnerView(frame: NSRect(x: 0, y: 0, width: DesignTokens.HUD.spinnerSize, height: DesignTokens.HUD.spinnerSize))
         spinner.isHidden = true
         applicationIconView = NSImageView(frame: .zero)
         applicationIconView.imageScaling = .scaleProportionallyDown
         applicationIconView.contentTintColor = .white
 
         label = NSTextField(labelWithString: "")
-        label.frame = NSRect(x: 50, y: 22, width: width - 66, height: 20)
+        label.frame = NSRect(x: DesignTokens.HUD.initialTextX, y: DesignTokens.HUD.initialLabelY, width: width - DesignTokens.HUD.initialLabelInset, height: DesignTokens.HUD.initialLabelHeight)
         label.font = DesignTokens.HUD.titleFont
         label.textColor = .white
         label.lineBreakMode = .byTruncatingTail
@@ -430,7 +430,7 @@ final class HUDController {
         transcriptLabel.isHidden = true
 
         timerLabel = NSTextField(labelWithString: "")
-        timerLabel.frame = NSRect(x: 50, y: 8, width: 44, height: 12)
+        timerLabel.frame = NSRect(x: DesignTokens.HUD.initialTextX, y: DesignTokens.HUD.initialTimerY, width: DesignTokens.HUD.initialTimerWidth, height: DesignTokens.HUD.initialTimerHeight)
         timerLabel.font = DesignTokens.HUD.timerFont
         timerLabel.textColor = NSColor(white: 1, alpha: DesignTokens.Color.hudTimerAlpha)
         timerLabel.isHidden = true
@@ -703,8 +703,8 @@ private final class HUDActionButton: NSButton {
                           morph: CGFloat? = nil, auraEnabled: Bool = true) {
         if style == .stop {
             NSColor(white: 1, alpha: hovering ? DesignTokens.Color.hudStopHoverAlpha : DesignTokens.Color.hudStopAlpha).setFill()
-            let square = circle(in: rect, diameter: 10)
-            NSBezierPath(roundedRect: square, xRadius: 1.5, yRadius: 1.5).fill()
+            let square = circle(in: rect, diameter: DesignTokens.HUD.stopDiameter)
+            NSBezierPath(roundedRect: square, xRadius: DesignTokens.HUD.stopRadius, yRadius: DesignTokens.HUD.stopRadius).fill()
             return
         }
         DesignTokens.Color.hudPauseFill.setFill()
@@ -712,7 +712,7 @@ private final class HUDActionButton: NSButton {
         if style == .recording && auraEnabled {
             let strength = min(1, max(0, audioLevel))
             let diameter = DesignTokens.HUD.recordingGlyphSize + 1
-                + (DesignTokens.HUD.recordingButtonDiameter - DesignTokens.HUD.recordingGlyphSize - 1.5) * strength
+                + (DesignTokens.HUD.recordingButtonDiameter - DesignTokens.HUD.recordingGlyphSize - DesignTokens.HUD.auraGap) * strength
             DesignTokens.Color.hudRecordRed.withAlphaComponent(DesignTokens.Color.auraMinAlpha + DesignTokens.Color.auraAlphaRange * strength).setFill()
             NSBezierPath(ovalIn: circle(in: rect, diameter: diameter)).fill()
         }
@@ -720,9 +720,9 @@ private final class HUDActionButton: NSButton {
         DesignTokens.Color.hudRecordRed.setFill()
         // Две половины одного круга плавно сужаются в штрихи; разрыва формы нет.
         for right in [false, true] {
-            let width: CGFloat = 4 - 2 * progress
-            let x = right ? rect.midX + progress : rect.midX - 4 + progress
-            let outer: CGFloat = 4 - 3 * progress
+            let width: CGFloat = DesignTokens.HUD.pauseBarWidth - DesignTokens.HUD.pauseBarMorph * progress
+            let x = right ? rect.midX + progress : rect.midX - DesignTokens.HUD.pauseBarWidth + progress
+            let outer: CGFloat = DesignTokens.HUD.pauseBarWidth - DesignTokens.HUD.pauseBarOuterMorph * progress
             let inner = progress
             let left = right ? inner : outer
             let rightRadius = right ? outer : inner
@@ -734,14 +734,14 @@ private final class HUDActionButton: NSButton {
             path.addCurve(to: CGPoint(x: x + width, y: y + rightRadius),
                           control1: CGPoint(x: x + width - rightRadius + rightRadius * k, y: y),
                           control2: CGPoint(x: x + width, y: y + rightRadius - rightRadius * k))
-            path.addLine(to: CGPoint(x: x + width, y: y + 8 - rightRadius))
-            path.addCurve(to: CGPoint(x: x + width - rightRadius, y: y + 8),
-                          control1: CGPoint(x: x + width, y: y + 8 - rightRadius + rightRadius * k),
-                          control2: CGPoint(x: x + width - rightRadius + rightRadius * k, y: y + 8))
-            path.addLine(to: CGPoint(x: x + left, y: y + 8))
-            path.addCurve(to: CGPoint(x: x, y: y + 8 - left),
-                          control1: CGPoint(x: x + left - left * k, y: y + 8),
-                          control2: CGPoint(x: x, y: y + 8 - left + left * k))
+            path.addLine(to: CGPoint(x: x + width, y: y + DesignTokens.HUD.pauseBarOffset - rightRadius))
+            path.addCurve(to: CGPoint(x: x + width - rightRadius, y: y + DesignTokens.HUD.pauseBarOffset),
+                          control1: CGPoint(x: x + width, y: y + DesignTokens.HUD.pauseBarOffset - rightRadius + rightRadius * k),
+                          control2: CGPoint(x: x + width - rightRadius + rightRadius * k, y: y + DesignTokens.HUD.pauseBarOffset))
+            path.addLine(to: CGPoint(x: x + left, y: y + DesignTokens.HUD.pauseBarOffset))
+            path.addCurve(to: CGPoint(x: x, y: y + DesignTokens.HUD.pauseBarOffset - left),
+                          control1: CGPoint(x: x + left - left * k, y: y + DesignTokens.HUD.pauseBarOffset),
+                          control2: CGPoint(x: x, y: y + DesignTokens.HUD.pauseBarOffset - left + left * k))
             path.addLine(to: CGPoint(x: x, y: y + left))
             path.addCurve(to: CGPoint(x: x + left, y: y),
                           control1: CGPoint(x: x, y: y + left - left * k),
