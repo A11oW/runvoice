@@ -1364,7 +1364,7 @@ final class BadgeView: NSView {
 
     override var intrinsicContentSize: NSSize {
         let size = label.intrinsicContentSize
-        return NSSize(width: size.width + 16, height: size.height + 6)
+        return NSSize(width: size.width + 2 * DesignTokens.Transcribe.tagInsetX, height: size.height + 2 * DesignTokens.Transcribe.tagInsetY)
     }
 
     func set(text: String, tone: Tone) {
@@ -1425,8 +1425,8 @@ final class AudioDropView: NSView {
             NSColor.controlAccentColor.withAlphaComponent(DesignTokens.Color.dropHighlightAlpha).setFill()
             path.fill()
         }
-        path.lineWidth = 1.5
-        path.setLineDash([6, 4], count: 2, phase: 0)
+        path.lineWidth = DesignTokens.Transcribe.dashedLineWidth
+        path.setLineDash([DesignTokens.Transcribe.dashLength, DesignTokens.Transcribe.dashGap], count: 2, phase: 0)
         NSColor.separatorColor.setStroke()
         path.stroke()
     }

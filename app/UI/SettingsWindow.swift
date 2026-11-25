@@ -559,7 +559,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         updateStatusLabel.font = DesignTokens.Typography.rowSubtitle
         updateStatusLabel.textColor = .secondaryLabelColor
         updateStatusLabel.maximumNumberOfLines = 0
-        updateStatusLabel.preferredMaxLayoutWidth = 430
+        updateStatusLabel.preferredMaxLayoutWidth = DesignTokens.Settings.updateStatusWidth
         let updateCard = SettingsCard()
         updateCard.addRow(SettingsRow(title: "Обновления Runvoice",
                                       subtitleView: updateStatusLabel,
@@ -649,7 +649,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private func storageIconButton(_ symbol: String, _ title: String, _ action: Selector) -> NSButton {
         let button = SettingsIconButton(title: "", target: self, action: action)
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 13, weight: .light))
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: DesignTokens.Settings.rowIconPointSize, weight: .light))
         button.imagePosition = .imageOnly
         button.isBordered = false
         button.contentTintColor = DesignTokens.Settings.iconRest
@@ -724,7 +724,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
         apiStatus.font = DesignTokens.Typography.rowSubtitle
         apiStatus.maximumNumberOfLines = 0
-        apiStatus.preferredMaxLayoutWidth = 260
+        apiStatus.preferredMaxLayoutWidth = DesignTokens.Settings.apiStatusWidth
         apiStatus.textColor = .secondaryLabelColor
         apiActivity.style = .spinning
         apiActivity.controlSize = .small
@@ -741,11 +741,11 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         apiModel.font = DesignTokens.Typography.rowSubtitle
         apiModel.textColor = .secondaryLabelColor
         apiModel.maximumNumberOfLines = 0
-        apiModel.preferredMaxLayoutWidth = 430
+        apiModel.preferredMaxLayoutWidth = DesignTokens.Settings.apiModelWidth
         apiProfile.font = DesignTokens.Typography.rowSubtitle
         apiProfile.textColor = .secondaryLabelColor
         apiProfile.maximumNumberOfLines = 0
-        apiProfile.preferredMaxLayoutWidth = 430
+        apiProfile.preferredMaxLayoutWidth = DesignTokens.Settings.apiProfileWidth
 
         let serviceCard = SettingsCard()
         serviceCard.addRow(SettingsRow(title: "Включить локальный API",
@@ -1297,7 +1297,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         detailScroll.heightAnchor.constraint(equalToConstant: DesignTokens.Settings.detailScrollHeight).isActive = true
 
         let detailCard = SettingsCard()
-        detailCard.addRow(SettingsContentRow(detailHeader, verticalInset: DesignTokens.Settings.detailRowInset))
+        detailCard.addRow(SettingsContentRow(detailHeader, verticalInset: DesignTokens.Settings.contentRowInset))
         detailCard.addRow(SettingsSeparatorView(height: DesignTokens.Settings.ruleThickness, color: DesignTokens.Settings.cardBorder), separated: false)
         detailCard.addRow(detailScroll, separated: false)
 
@@ -1991,7 +1991,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let spacer = NSView()
         spacer.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
         spacer.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(1), for: .horizontal)
-        status.preferredMaxLayoutWidth = 300
+        status.preferredMaxLayoutWidth = DesignTokens.Settings.promptStatusWidth
         status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let buttons = NSStackView(views: [resetButton, testButton, status, spacer])
         buttons.alignment = .centerY

@@ -190,7 +190,7 @@ final class SpeechVocabularyEditor: NSView, NSTableViewDataSource, NSTableViewDe
         errorLabel.font = DesignTokens.Typography.footnote
         errorLabel.textColor = .systemOrange
         errorLabel.maximumNumberOfLines = 0
-        errorLabel.preferredMaxLayoutWidth = 460
+        errorLabel.preferredMaxLayoutWidth = DesignTokens.Settings.vocabularyErrorWidth
         errorLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         let inputCard = SettingsCard()

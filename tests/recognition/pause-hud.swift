@@ -42,8 +42,8 @@ func testPauseHUD() throws {
     expect(active["recordingPulseVisible"] as? Bool == true && first["recordingPulseVisible"] as? Bool == false,
            "Аура видна только при записи")
     for metadata in [active, first] {
-        expect((metadata["pauseX"] as! Double) + Double(HUDLayout.actionSize) < (metadata["stopX"] as! Double)
-            && (metadata["stopX"] as! Double) + Double(HUDLayout.actionSize) < (metadata["timerX"] as! Double),
+        expect((metadata["pauseX"] as! Double) + Double(DesignTokens.HUD.actionSize) < (metadata["stopX"] as! Double)
+            && (metadata["stopX"] as! Double) + Double(DesignTokens.HUD.actionSize) < (metadata["timerX"] as! Double),
                "Обе кнопки слева от таймера, пауза перед стопом, без пересечений")
         let centers = metadata["rowCenters"] as! [String: Double]
         expect(centers.values.allSatisfy { abs($0 - centers["timer"]!) < 0.01 },
@@ -149,5 +149,5 @@ func testPauseHUD() throws {
     expect(action("Приостановить запись").isEnabled && action("Остановить запись и отменить диктовку").isEnabled,
            "Обе кнопки доступны при отключённом предпросмотре")
     let compact = try capture("compact", recording)
-    expect(compact["height"] as? Double == Double(HUDLayout.rowHeight), "Без предпросмотра HUD сохраняет высоту 40 pt")
+    expect(compact["height"] as? Double == Double(DesignTokens.HUD.rowHeight), "Без предпросмотра HUD сохраняет высоту 40 pt")
 }

@@ -7,7 +7,7 @@ struct HUDPlacement {
 
     static func calculate(size: NSSize, anchor: NSRect, visibleFrame: NSRect) -> HUDPlacement {
         let frame = visibleFrame.insetBy(dx: DesignTokens.HUD.placementMargin, dy: DesignTokens.HUD.placementMargin)
-        let gap: CGFloat = 10
+        let gap: CGFloat = DesignTokens.HUD.placementGap
         let x = max(frame.minX, min(anchor.midX - size.width / 2, frame.maxX - size.width))
         let below = anchor.minY - gap - size.height
         let above = anchor.maxY + gap

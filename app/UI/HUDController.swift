@@ -551,7 +551,7 @@ final class HUDController {
             sessionPosition = HUDSessionPosition(
                 anchor: NSRect(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY, width: 0, height: 0),
                 visibleFrame: screen.visibleFrame,
-                reservedSize: NSSize(width: min(cardWidth, screen.visibleFrame.width - 16), height: maximumHeight))
+                reservedSize: NSSize(width: min(cardWidth, screen.visibleFrame.width - DesignTokens.HUD.screenMargin), height: maximumHeight))
             if let content = currentContent { layout(content) }
         }
         if let frame = sessionPosition?.frame(for: panel.frame.size) { panel.setFrameOrigin(frame.origin) }
@@ -711,7 +711,7 @@ private final class HUDActionButton: NSButton {
         NSBezierPath(ovalIn: circle(in: rect, diameter: DesignTokens.HUD.recordingButtonDiameter)).fill()
         if style == .recording && auraEnabled {
             let strength = min(1, max(0, audioLevel))
-            let diameter = DesignTokens.HUD.recordingGlyphSize + 1
+            let diameter = DesignTokens.HUD.recordingGlyphSize + DesignTokens.HUD.auraExtra
                 + (DesignTokens.HUD.recordingButtonDiameter - DesignTokens.HUD.recordingGlyphSize - DesignTokens.HUD.auraGap) * strength
             DesignTokens.Color.hudRecordRed.withAlphaComponent(DesignTokens.Color.auraMinAlpha + DesignTokens.Color.auraAlphaRange * strength).setFill()
             NSBezierPath(ovalIn: circle(in: rect, diameter: diameter)).fill()
@@ -727,7 +727,7 @@ private final class HUDActionButton: NSButton {
             let left = right ? inner : outer
             let rightRadius = right ? outer : inner
             let path = CGMutablePath()
-            let y = rect.midY - 4
+            let y = rect.midY - DesignTokens.HUD.pauseBarCenterOffset
             let k: CGFloat = 0.55228475
             path.move(to: CGPoint(x: x + left, y: y))
             path.addLine(to: CGPoint(x: x + width - rightRadius, y: y))

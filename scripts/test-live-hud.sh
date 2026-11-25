@@ -13,6 +13,7 @@ swiftc -module-cache-path "$REPO/.build/clang-module-cache" \
   "$REPO/app/Core/HUDDelivery.swift" \
   "$REPO/app/Core/DictationState.swift" \
   "$REPO/app/Core/DictationPasteboard.swift" \
+  "$REPO/app/UI/DesignTokens.swift" \
   "$REPO/app/UI/HUDPlacement.swift" \
   "$REPO/app/UI/HUDTranscriptLayout.swift" \
   "$REPO/app/UI/HUDLayout.swift" \

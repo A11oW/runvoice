@@ -205,7 +205,7 @@ let clipboardReceipt = HUDContent.completed(text: "Итоговый текст",
 expect(clipboardReceipt.delivery?.application == nil && clipboardReceipt.displayText == "Скопировано · 2 слова", "Без отправки вставки не показывается приложение-получатель")
 func receiptWidth(_ text: String, maximum: CGFloat = 360) -> CGFloat {
     let title = NSTextField(labelWithString: text)
-    title.font = HUDLayout.titleFont
+    title.font = DesignTokens.HUD.titleFont
     return HUDLayout.compactWidth(titleWidth: title.fittingSize.width, showsApplication: true, maximum: maximum)
 }
 let smallReceipt = receiptWidth("Safari · 1 слово")
@@ -334,7 +334,7 @@ expect(HUDTranscriptLayout.fit("", width: 332).lines == 0, "Пустой preview
 // Измеряем готовую подпись целиком: наивное добавление многоточия после обрезки
 // могло бы вытеснить последнюю строку за пределы поля.
 func renderedPreviewLines(_ text: String, width: CGFloat) -> Int {
-    let storage = NSTextStorage(string: text, attributes: [.font: HUDTranscriptLayout.font])
+    let storage = NSTextStorage(string: text, attributes: [.font: DesignTokens.HUDTranscript.font])
     let layout = NSLayoutManager()
     let container = NSTextContainer(size: NSSize(width: max(20, width - 4), height: .greatestFiniteMagnitude))
     container.lineFragmentPadding = 0

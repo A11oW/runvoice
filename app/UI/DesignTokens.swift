@@ -141,6 +141,13 @@ enum DesignTokens {
         static let previewControlsGap: CGFloat = 10
         static let previewHeaderGap: CGFloat = 8
         static let previewRowGap: CGFloat = 8
+        static let updateStatusWidth: CGFloat = 430
+        static let apiStatusWidth: CGFloat = 260
+        static let apiModelWidth: CGFloat = 430
+        static let apiProfileWidth: CGFloat = 430
+        static let promptStatusWidth: CGFloat = 300
+        static let vocabularyErrorWidth: CGFloat = 460
+        static let rowIconPointSize: CGFloat = 13
         static let statusRowInset: CGFloat = 8
         static let footerHeight: CGFloat = 52
         static let micPopupWidth: CGFloat = 240
@@ -160,7 +167,6 @@ enum DesignTokens {
         static let historySearchWidth: CGFloat = 240
         static let historyFieldWidth: CGFloat = 56
         static let detailScrollHeight: CGFloat = 130
-        static let detailRowInset: CGFloat = 10
         static let engineRowInset: CGFloat = 12
         static let progressBarHeight: CGFloat = 6
         static let progressBarWidth: CGFloat = 106
@@ -295,6 +301,9 @@ enum DesignTokens {
         static let spectrumMinWidth: CGFloat = 12
         static let spectrumReserve: CGFloat = 122
         static let initialTextX: CGFloat = 50
+        static let placementGap: CGFloat = 10
+        static let auraExtra: CGFloat = 1
+        static let pauseBarCenterOffset: CGFloat = 4
         static let initialLabelY: CGFloat = 22
         static let initialLabelInset: CGFloat = 66
         static let initialLabelHeight: CGFloat = 20
@@ -319,7 +328,7 @@ enum DesignTokens {
         static let placementMargin: CGFloat = 8
         static let iconGap: CGFloat = 8
         static let applicationGap: CGFloat = 6
-        static let transcriptGap: CGFloat = 8
+        static let transcriptBlockGap: CGFloat = 8
         static let maximumHeightPadding: CGFloat = 2
         static let timerFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
     }
@@ -378,6 +387,9 @@ enum DesignTokens {
         static let tagInsetX: CGFloat = 8
         static let tagInsetY: CGFloat = 3
         static let cellInset: CGFloat = 12
+        static let dashedLineWidth: CGFloat = 1.5
+        static let dashLength: CGFloat = 6
+        static let dashGap: CGFloat = 4
         static let modePopupWidth: CGFloat = 170
         static let formatPopupWidth: CGFloat = 170
         static let presetPopupWidth: CGFloat = 180

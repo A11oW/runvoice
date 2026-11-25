@@ -7,7 +7,7 @@ enum HUDLayout {
     }
 
     static func maximumHeight(lines: Int) -> CGFloat {
-        DesignTokens.HUD.rowHeight + DesignTokens.HUD.transcriptGap + CGFloat(RecognitionPreview.clamp(lines)) * DesignTokens.HUDTranscript.lineHeight + DesignTokens.HUD.maximumHeightPadding
+        DesignTokens.HUD.rowHeight + DesignTokens.HUD.transcriptBlockGap + CGFloat(RecognitionPreview.clamp(lines)) * DesignTokens.HUDTranscript.lineHeight + DesignTokens.HUD.maximumHeightPadding
     }
 }
 
