@@ -36,6 +36,7 @@ TUI OpenCode) — система распознаёт речь локально 
 - [Архитектура](docs/architecture.md)
 - [Выбор моделей](docs/models.md)
 - [Тестирование](docs/testing.md)
+- [Правила интерфейса](docs/ui-guidelines.md)
 - [История изменений](CHANGELOG.md)
 - [Feature requests](docs/feature-requests.md)
 - [Удаление](#удаление)
