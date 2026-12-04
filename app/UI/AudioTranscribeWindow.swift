@@ -537,7 +537,7 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         chooseButton.isHidden = summaryMode
         fileInfoStack.isHidden = summaryMode
         dropView.isHidden = summaryMode
-        dropHeight.constant = summaryMode ? 0 : 76
+        dropHeight.constant = summaryMode ? 0 : DesignTokens.Transcribe.dropHeight
         dropView.acceptsDrop = !summaryMode && !isBusy
         promptContainer.isHidden = !summaryMode
         summaryButton.isHidden = !summaryMode
@@ -986,7 +986,7 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
     @objc private func toggleSearch() {
         let show = searchRow.isHidden
         searchRow.isHidden = !show
-        searchHeight.constant = show ? 24 : 0
+        searchHeight.constant = show ? DesignTokens.Transcribe.searchRowHeight : 0
         if show {
             window?.makeFirstResponder(searchField)
             updateSearch()

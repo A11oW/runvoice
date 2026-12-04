@@ -425,10 +425,10 @@ final class SettingsSidebarItem: NSButton {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     private static func icon(symbol: String, color: NSColor) -> NSImage? {
-        let leading: CGFloat = 9
-        let iconSize: CGFloat = 20
+        let leading = DesignTokens.Settings.sidebarIconLeading
+        let iconSize = DesignTokens.Settings.sidebarIconSize
         // NSButton добавляет 2 pt между изображением и подписью.
-        let trailing: CGFloat = 6
+        let trailing = DesignTokens.Settings.sidebarIconTrailing
         let size = NSSize(width: leading + iconSize + trailing, height: iconSize)
         let image = NSImage(size: size, flipped: false) { rect in
             color.setFill()
@@ -763,7 +763,7 @@ final class SettingsDataTable: NSView, NSTableViewDataSource, NSTableViewDelegat
     struct Column {
         let id: String
         let title: String
-        var width: CGFloat = 120
+        var width: CGFloat = DesignTokens.Settings.defaultColumnWidth
         var fixed = false
         var headerAlignment: NSTextAlignment = .left
     }

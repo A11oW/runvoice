@@ -114,6 +114,10 @@ enum DesignTokens {
         static let disclosureContentGap: CGFloat = 8
         static let sidebarItemHeight: CGFloat = 30
         static let sidebarItemRadius: CGFloat = 7
+        static let sidebarIconLeading: CGFloat = 9
+        static let sidebarIconSize: CGFloat = 20
+        static let sidebarIconTrailing: CGFloat = 6
+        static let defaultColumnWidth: CGFloat = 120
         static let iconRadius: CGFloat = 5
         static let glyphInset: CGFloat = 4
         static let glyphSize: CGFloat = 12
@@ -302,6 +306,8 @@ enum DesignTokens {
         static let spectrumReserve: CGFloat = 122
         static let initialTextX: CGFloat = 50
         static let placementGap: CGFloat = 10
+        static let bubbleCornerRadius: CGFloat = 18
+        static let initialWidth: CGFloat = 330
         static let auraExtra: CGFloat = 1
         static let pauseBarCenterOffset: CGFloat = 4
         static let initialLabelY: CGFloat = 22
@@ -395,6 +401,7 @@ enum DesignTokens {
         static let presetPopupWidth: CGFloat = 180
         static let searchFieldWidth: CGFloat = 240
         static let searchButtonWidth: CGFloat = 30
+        static let searchRowHeight: CGFloat = 24
         static let promptHeight: CGFloat = 76
         static let dropHeight: CGFloat = 76
         static let scrollMinHeight: CGFloat = 140
@@ -438,6 +445,7 @@ enum DesignTokens {
     enum StatusItem {
         static let badgeSize = NSSize(width: 7, height: 7)
         static let badgeInset: CGFloat = 1
+        static let badgeRingInset: CGFloat = 1
     }
 }
 

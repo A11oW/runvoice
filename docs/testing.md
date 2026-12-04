@@ -51,7 +51,7 @@
 | S5 | `make dmg` | два DMG + `.sha256` |
 | S6 | Запуск приложения | иконка в меню-баре, `state=idle` |
 | S7 | ⌥Space → фраза → ⌥Space | текст распознан и вставлен |
-| S8 | `--snapshot-states`, `--snapshot`, `--snapshot-hint`, `--snapshot-transcribe`, `--snapshot-transcribe-summary` | PNG без ошибок; `RUNVOICE_SNAPSHOT_APPEARANCE=light\|dark` задаёт тему снимка настроек |
+| S8 | `--snapshot-states`, `--snapshot`, `--snapshot-hint`, `--snapshot-transcribe`, `--snapshot-transcribe-summary` | PNG без ошибок; `RUNVOICE_SNAPSHOT_APPEARANCE=light\|dark` задаёт тему снимка настроек. Кадры настроек, состояний HUD и подсказки детерминированы; окно расшифровки в тёмной теме между запусками отличается на 0,03–0,06 % пикселей в области текста, поэтому его сравнивают по повторным прогонам |
 | S9 | `~/Library/Application Support/Runvoice/app.log` | нет ERR/крашей |
 | S10 | Смена хоткея → сохранение → новое сочетание | работает без перезапуска |
 | S11 | TextEdit: выделить фразу → ⌥⌘E | «Улучшаю текст…» → квитанция с получателем и числом слов; выделение заменено, ⌘Z отменяет |

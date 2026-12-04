@@ -372,7 +372,7 @@ final class HUDController {
     }
 
     private func setup() {
-        let width: CGFloat = 330
+        let width = DesignTokens.HUD.initialWidth
         let height = bodyHeight
 
         bubble = BubbleView(frame: NSRect(x: 0, y: 0, width: width, height: height))
