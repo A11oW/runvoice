@@ -811,13 +811,6 @@ final class SettingsDataTable: NSView, NSTableViewDataSource, NSTableViewDelegat
         emptyLabel.textColor = .secondaryLabelColor
         emptyLabel.alignment = .center
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
-        scroll.addSubview(emptyLabel)
-        NSLayoutConstraint.activate([
-            emptyLabel.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
-            emptyLabel.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
-            emptyLabel.leadingAnchor.constraint(greaterThanOrEqualTo: scroll.leadingAnchor, constant: DesignTokens.Settings.tableEmptyInset),
-            emptyLabel.trailingAnchor.constraint(lessThanOrEqualTo: scroll.trailingAnchor, constant: -DesignTokens.Settings.tableEmptyInset)
-        ])
 
         count.font = DesignTokens.Typography.footnote
         count.textColor = .secondaryLabelColor
@@ -841,6 +834,14 @@ final class SettingsDataTable: NSView, NSTableViewDataSource, NSTableViewDelegat
             card.trailingAnchor.constraint(equalTo: trailingAnchor),
             card.topAnchor.constraint(equalTo: topAnchor),
             card.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
+
+        addSubview(emptyLabel)
+        NSLayoutConstraint.activate([
+            emptyLabel.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
+            emptyLabel.centerYAnchor.constraint(equalTo: scroll.centerYAnchor),
+            emptyLabel.leadingAnchor.constraint(greaterThanOrEqualTo: scroll.leadingAnchor, constant: DesignTokens.Settings.tableEmptyInset),
+            emptyLabel.trailingAnchor.constraint(lessThanOrEqualTo: scroll.trailingAnchor, constant: -DesignTokens.Settings.tableEmptyInset)
         ])
     }
 

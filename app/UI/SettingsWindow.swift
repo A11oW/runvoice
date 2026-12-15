@@ -1089,9 +1089,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
     @objc private func addProvider() {
         let provider = AIProvider(name: "",
-                                  kind: .opencode,
-                                  providerID: "deepseek",
-                                  model: "deepseek-flash",
+                                  kind: .openai,
+                                  model: "",
                                   baseURL: "")
         showProviderEditor(provider, apiKey: "")
     }
@@ -1140,7 +1139,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             } else {
                 self.providers.append(updated)
             }
-            self.providerKeys[updated.id] = updated.kind.usesAPIKey ? key : ""
+            self.providerKeys[updated.id] = key
 
             if wasEmpty {
                 self.dictationProviderID = updated.id
@@ -2273,19 +2272,6 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
                 return ("✓ VAD-модель (встроенная)", .systemGreen)
             }
             return ("⚠️ VAD-модель — не найдена в бандле", .systemOrange)
-
-        case .opencode:
-            let selected = [settings.dictationProvider,
-                            settings.improveEnabled ? settings.improveProvider : nil]
-                .compactMap { $0 }
-            let usesOpenCode = selected.contains { $0.kind == .opencode }
-            if !usesOpenCode {
-                return ("– OpenCode CLI (не используется)", .secondaryLabelColor)
-            }
-            if let path = OpenCodeLocator.find() {
-                return ("✓ OpenCode CLI — \(path)", .systemGreen)
-            }
-            return ("⚠️ OpenCode CLI — не найден", .systemOrange)
         }
     }
 
@@ -2555,9 +2541,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         improveProviderID = settings.improveProviderID
         providerKeys = [:]
         for provider in providers {
-            providerKeys[provider.id] = provider.kind.usesAPIKey
-                ? (Keychain.value(for: provider.keychainAccount) ?? "")
-                : ""
+            providerKeys[provider.id] = Keychain.value(for: provider.keychainAccount) ?? ""
         }
         loadedProviderKeys = providerKeys
         refreshProvidersList()
@@ -2642,11 +2626,11 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             improveHotkey = HotKeySetting.improveDefault
             improveHotkeyButton.title = improveHotkey.display
         case "providers":
-            let provider = AIProvider.openCodeDefault()
-            providers = [provider]
-            providerKeys = [provider.id: ""]
-            dictationProviderID = provider.id
-            improveProviderID = provider.id
+            providers = []
+            providerKeys = [:]
+            dictationProviderID = nil
+            improveProviderID = nil
+            markedProviders.removeAll()
             refreshProvidersList()
             refreshProviderMenus()
         case "ai":
@@ -2764,11 +2748,10 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
         var normalizedKeys: [UUID: String] = [:]
         for provider in settings.providers {
-            let key = provider.kind.usesAPIKey
-                ? (providerKeys[provider.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                : ""
+            let key = (providerKeys[provider.id] ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             normalizedKeys[provider.id] = key
-            if provider.kind.usesAPIKey, !key.isEmpty {
+            if !key.isEmpty {
                 Keychain.set(key, for: provider.keychainAccount)
             } else {
                 Keychain.delete(account: provider.keychainAccount)
@@ -2805,21 +2788,14 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
                 return "Названия провайдеров не должны совпадать: «\(name)»."
             }
             guard !model.isEmpty else { return "Укажите модель для «\(name)»." }
-            switch provider.kind {
-            case .opencode:
-                guard !provider.providerID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    return "Укажите provider ID OpenCode для «\(name)»."
-                }
-            case .openai, .anthropic:
-                let base = provider.baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !base.isEmpty else {
-                    return "Укажите базовый URL для «\(name)»."
-                }
-                do {
-                    _ = try AIProviderURL.validateBase(base)
-                } catch {
-                    return "Провайдер «\(name)»: \(error.localizedDescription)"
-                }
+            let base = provider.baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !base.isEmpty else {
+                return "Укажите базовый URL для «\(name)»."
+            }
+            do {
+                _ = try AIProviderURL.validateBase(base)
+            } catch {
+                return "Провайдер «\(name)»: \(error.localizedDescription)"
             }
         }
         return nil

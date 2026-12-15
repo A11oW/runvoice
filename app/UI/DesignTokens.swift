@@ -62,7 +62,7 @@ enum DesignTokens {
         static let settingsMinimum = NSSize(width: 1020, height: 680)
         static let transcribe = NSSize(width: 820, height: 760)
         static let transcribeMinimum = NSSize(width: 680, height: 680)
-        static let providerEditor = NSSize(width: 540, height: 510)
+        static let providerEditor = NSSize(width: 540, height: 460)
         static let samplePanel = NSSize(width: 620, height: 340)
         static let updateCard = NSSize(width: 440, height: 120)
         static let fallbackScreen = NSSize(width: 1440, height: 900)
@@ -180,8 +180,8 @@ enum DesignTokens {
         static let addRowInset: CGFloat = 8
         static let countFieldWidth: CGFloat = 46
         static let checkColumnWidth: CGFloat = 36
-        static let providerNameWidth: CGFloat = 286
-        static let providerTypeWidth: CGFloat = 125
+        static let providerNameWidth: CGFloat = 226
+        static let providerTypeWidth: CGFloat = 185
         static let providerModelWidth: CGFloat = 165
         static let providerActionsWidth: CGFloat = 60
         static let providersTableHeight: CGFloat = 190

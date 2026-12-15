@@ -28,6 +28,15 @@ private func port() -> Int {
     }
     return Int(UInt16(bigEndian: address.sin_port))
 }
+private func apiFixtureSettings() -> Settings {
+    var settings = Settings()
+    let provider = AIProvider(name: "API fixture", kind: .openai,
+                              model: "fixture", baseURL: "https://api.example.com/v1")
+    settings.providers = [provider]
+    settings.dictationProviderID = provider.id
+    settings.improveProviderID = provider.id
+    return settings
+}
 private func body(pcm: Data = Data(repeating: 1, count: 3200), model: String = "runvoice-active") -> Data {
     var data = Data()
     for (key,value) in [("model",model),("response_format","json")] {
@@ -100,6 +109,38 @@ private final class FilterFixture: APIAudioFiltering {
         let defaults = try JSONDecoder().decode(Settings.self, from: Data("{\"providers\":[]}".utf8))
         expect(!defaults.apiEnabled && !defaults.apiImproveText && defaults.apiPort == 8790, "Совместимые настройки API по умолчанию")
         expect(defaults.apiRecognitionModel == .application, "Старые настройки наследуют модель приложения")
+
+        // Миграция: профили OpenCode удаляются вместе с ключами Keychain.
+        let removedID = UUID()
+        let keptID = UUID()
+        let legacyJSON: [String: Any] = [
+            "providers": [
+                ["id": removedID.uuidString, "name": "Старый OpenCode", "kind": "opencode",
+                 "providerID": "deepseek", "model": "deepseek-flash", "baseURL": ""],
+                ["id": keptID.uuidString, "name": "Свой API", "kind": "openai",
+                 "model": "fixture", "baseURL": "https://api.example.com/v1"]
+            ],
+            "dictationProviderID": removedID.uuidString,
+            "improveProviderID": keptID.uuidString
+        ]
+        try JSONSerialization.data(withJSONObject: legacyJSON).write(to: SettingsStore.url)
+        Keychain.set("removed-secret", for: AIProvider.keychainAccount(for: removedID))
+        Keychain.set("kept-secret", for: AIProvider.keychainAccount(for: keptID))
+        let migrated = SettingsStore.load()
+        expect(migrated.providers.count == 1 && migrated.providers.first?.id == keptID,
+               "Профиль OpenCode удалён, профиль API сохранён")
+        expect(migrated.dictationProviderID == nil, "Выбор удалённого профиля сброшен")
+        expect(migrated.improveProviderID == keptID, "Выбор профиля API сохранён")
+        expect(Keychain.value(for: AIProvider.keychainAccount(for: removedID)) == nil,
+               "Ключ удалённого профиля удалён из Keychain")
+        expect(Keychain.value(for: AIProvider.keychainAccount(for: keptID)) == "kept-secret",
+               "Ключ профиля API сохранён")
+        let rewritten = (try? JSONSerialization.jsonObject(with: Data(contentsOf: SettingsStore.url))) as? [String: Any]
+        expect((rewritten?["providers"] as? [[String: Any]])?.count == 1,
+               "settings.json перезаписан без OpenCode-профиля")
+        let secondLoad = SettingsStore.load()
+        expect(secondLoad.providers.map(\.id) == [keptID], "Повторная загрузка идемпотентна")
+        try? FileManager.default.removeItem(at: SettingsStore.url)
         let fixtureDir = Paths.support.appendingPathComponent("api-model-fixtures")
         try FileManager.default.createDirectory(at: fixtureDir, withIntermediateDirectories: true)
         let q5 = fixtureDir.appendingPathComponent("ggml-large-v3-turbo-q5_0.bin")
@@ -157,7 +198,7 @@ private final class FilterFixture: APIAudioFiltering {
         for _ in 0..<1600 { lowPCM.append(contentsOf: [32,0]) }
         expect(APIAudioFilter.retainedRange(pcm: lowPCM, segments: [[0,1600]], threshold: -55) == nil, "Тихая речь ниже порога отсекается")
         expect(APIAudioFilter.retainedRange(pcm: lowPCM, segments: [[0,1600]], threshold: -65) != nil, "Понижение порога сохраняет тихую речь")
-        var filterSettings = Settings(); filterSettings.apiEnabled = true; filterSettings.apiPort = port(); filterSettings.apiImproveText = true
+        var filterSettings = apiFixtureSettings(); filterSettings.apiEnabled = true; filterSettings.apiPort = port(); filterSettings.apiImproveText = true
         let filteringBackend = Backend(), fixture = FilterFixture()
         var filteredAI = 0
         let filteringService = LocalAPIService(engine: filteringBackend, audioFilter: fixture, loadSettings: { filterSettings }, correct: { _,_,_,done in filteredAI += 1; done(.success("unexpected")); return {} })
@@ -189,7 +230,7 @@ private final class FilterFixture: APIAudioFiltering {
         var stereo = LiveTranscriber.wav(pcm: Data(repeating: 0, count: 3200)); stereo[22] = 2
         do { _ = try LocalAPIWire.pcm(from: stereo); expect(false,"Стерео отклоняется") } catch { expect(true,"WAV-валидация") }
 
-        var settings = Settings(); settings.apiAudioFilterEnabled = false; settings.apiEnabled = true; settings.apiPort = port(); settings.language = "ru"
+        var settings = apiFixtureSettings(); settings.apiAudioFilterEnabled = false; settings.apiEnabled = true; settings.apiPort = port(); settings.language = "ru"
         let backend = Backend()
         var aiCalls = 0
         let service = LocalAPIService(engine: backend, loadSettings: { settings }, correct: { text, profile, key, completion in
@@ -399,25 +440,95 @@ private final class FilterFixture: APIAudioFiltering {
         let aiPort = port()
         var aiListening = false
         var holdAI = false
+        var aiStatus = 200
         var aiDisconnected = false
         var aiReceived = false
         aiServer.onState = { state in aiListening = state == "listening" }
         aiServer.onRequest = { _, reply in
             DispatchQueue.main.async {
                 aiReceived = true
-                if !holdAI { reply(200, ["private": "PRIVATE_API_ERROR_BODY"]) }
+                if !holdAI { reply(aiStatus, ["private": "PRIVATE_API_ERROR_BODY"]) }
             }
             return { DispatchQueue.main.async { aiDisconnected = true } }
         }
         try aiServer.start(port: UInt16(aiPort))
         wait("Тестовый AI endpoint запущен") { aiListening }
-        let provider = AIProvider(name: "API fixture", kind: .openai, providerID: "", model: "fixture", baseURL: "http://127.0.0.1:\(aiPort)/v1")
+        let provider = AIProvider(name: "API fixture", kind: .openai, model: "fixture", baseURL: "http://127.0.0.1:\(aiPort)/v1")
         var aiResult: Result<String, Error>?
         AIClient.generate(provider: provider, system: "PRIVATE_API_PROMPT", text: "PRIVATE_API_TRANSCRIPT",
-                          apiKey: "fixture-only", logDetails: false) { aiResult = $0 }
+                          apiKey: "fixture-only", logDetails: true) { aiResult = $0 }
         wait("Ошибка AI разобрана") { aiResult != nil }
+        wait("Журнал получил запись AI") {
+            ((try? String(contentsOf: Log.url, encoding: .utf8)) ?? "").contains("class=bad-response")
+        }
         let log = (try? String(contentsOf: Log.url, encoding: .utf8)) ?? ""
-        expect(!log.contains("PRIVATE_API_"), "Текст и ошибка AI API не попадают в журнал")
+        expect(log.contains("class=bad-response"), "Журнал содержит класс ошибки AI")
+        expect(!log.contains("PRIVATE_API_ERROR_BODY") && !log.contains("PRIVATE_API_PROMPT")
+               && !log.contains("PRIVATE_API_TRANSCRIPT"),
+               "Тело ответа и текст запроса не попадают в журнал")
+
+        let expectedErrors: [(Int, String)] = [
+            (401, "Ключ отклонён: проверьте API-ключ профиля."),
+            (403, "Ключ отклонён: проверьте API-ключ профиля."),
+            (404, "Модель не найдена: проверьте профиль."),
+            (500, "Сервис провайдера недоступен, попробуйте позже."),
+            (418, "Провайдер вернул ошибку 418.")
+        ]
+        for (status, expected) in expectedErrors {
+            aiStatus = status
+            var message: String?
+            AIClient.generate(provider: provider, system: "fixture", text: "fixture",
+                              apiKey: "fixture-only", logDetails: false) { result in
+                if case .failure(let error) = result { message = error.localizedDescription }
+            }
+            wait("Ошибка \(status) разобрана") { message != nil }
+            expect(message == expected, "HTTP \(status) даёт понятный текст")
+        }
+        aiStatus = 200
+        var networkMessage: String?
+        let offlineProvider = AIProvider(name: "Offline", kind: .openai, model: "fixture",
+                                         baseURL: "http://127.0.0.1:1/v1")
+        AIClient.generate(provider: offlineProvider, system: "fixture", text: "fixture",
+                          apiKey: "fixture-only", logDetails: false) { result in
+            if case .failure(let error) = result { networkMessage = error.localizedDescription }
+        }
+        wait("Сетевая ошибка разобрана") { networkMessage != nil }
+        expect(networkMessage == "Нет связи с провайдером: проверьте сеть.",
+               "Недоступная сеть даёт понятный текст")
+        aiStatus = 404
+        var loggedResult: Result<String, Error>?
+        AIClient.generate(provider: provider, system: "PRIVATE_API_PROMPT", text: "PRIVATE_API_TRANSCRIPT",
+                          apiKey: "fixture-only", logDetails: true) { loggedResult = $0 }
+        wait("Ошибка 404 записана в журнал") {
+            ((try? String(contentsOf: Log.url, encoding: .utf8)) ?? "").contains("status=404 class=notfound")
+        }
+        let logged = (try? String(contentsOf: Log.url, encoding: .utf8)) ?? ""
+        expect(logged.contains("status=404 class=notfound"), "Журнал содержит код и класс 404")
+        expect(!logged.contains("PRIVATE_API_ERROR_BODY"), "Тело ответа провайдера не пишется в журнал")
+        expect(!logged.contains("PRIVATE_API_PROMPT") && !logged.contains("PRIVATE_API_TRANSCRIPT"),
+               "Текст запроса не пишется в журнал")
+        expect(loggedResult != nil, "Ошибка 404 разобрана")
+
+        // API-правка возвращает классифицированную причину внешнему клиенту.
+        var improveSettings = apiFixtureSettings()
+        improveSettings.apiEnabled = true
+        improveSettings.apiPort = port()
+        improveSettings.apiImproveText = true
+        improveSettings.apiAudioFilterEnabled = false
+        improveSettings.providers[0].baseURL = "http://127.0.0.1:\(aiPort)/v1"
+        let improveBackend = Backend()
+        let improveService = LocalAPIService(engine: improveBackend, loadSettings: { improveSettings })
+        improveService.configure(improveSettings)
+        wait("API с AI слушает") { improveService.listening }
+        wait("API с AI готов") { improveService.health()["status"] as? String == "ready" }
+        aiStatus = 404
+        let aiHTTP = fetch(request(improveSettings.apiPort))
+        let aiMessage = (aiHTTP.1["error"] as? [String: Any])?["message"] as? String
+        expect(aiHTTP.0 == 502 && aiMessage == "Модель не найдена: проверьте профиль.",
+               "API-правка возвращает причину ошибки AI")
+        improveService.stop()
+        aiStatus = 200
+
         holdAI = true; aiReceived = false; aiDisconnected = false
         let abortAI = AIClient.generate(provider: provider, system: "fixture", text: "fixture", apiKey: "fixture-only", logDetails: false) { _ in }
         wait("Отменяемый AI запрос принят") { aiReceived }

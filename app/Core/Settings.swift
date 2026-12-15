@@ -14,22 +14,16 @@ struct HotKeySetting: Codable, Equatable {
 }
 
 enum AIProviderKind: String, Codable, Equatable {
-    case opencode
     case openai
     case anthropic
 
     init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
         switch raw {
-        case "opencode": self = .opencode
-        case "openai", "direct": self = .openai
         case "anthropic": self = .anthropic
+        case "openai", "direct": self = .openai
         default: self = .openai
         }
-    }
-
-    var usesAPIKey: Bool {
-        self == .openai || self == .anthropic
     }
 }
 
@@ -39,20 +33,18 @@ struct AIProvider: Codable, Equatable, Identifiable {
     var id = UUID()
     var name: String
     var kind: AIProviderKind
-    var providerID: String
     var model: String
     var baseURL: String
 
     enum CodingKeys: String, CodingKey {
-        case id, name, kind, providerID, model, baseURL
+        case id, name, kind, model, baseURL
     }
 
     init(id: UUID = UUID(), name: String, kind: AIProviderKind,
-         providerID: String, model: String, baseURL: String) {
+         model: String, baseURL: String) {
         self.id = id
         self.name = name
         self.kind = kind
-        self.providerID = providerID
         self.model = model
         self.baseURL = baseURL
     }
@@ -61,17 +53,17 @@ struct AIProvider: Codable, Equatable, Identifiable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
-        kind = try c.decodeIfPresent(AIProviderKind.self, forKey: .kind) ?? .opencode
-        providerID = try c.decodeIfPresent(String.self, forKey: .providerID) ?? ""
+        kind = try c.decodeIfPresent(AIProviderKind.self, forKey: .kind) ?? .openai
         model = try c.decodeIfPresent(String.self, forKey: .model) ?? ""
         baseURL = try c.decodeIfPresent(String.self, forKey: .baseURL) ?? ""
     }
 
-    var keychainAccount: String { "ai-provider-\(id.uuidString)" }
+    var keychainAccount: String { Self.keychainAccount(for: id) }
+
+    static func keychainAccount(for id: UUID) -> String { "ai-provider-\(id.uuidString)" }
 
     var typeTitle: String {
         switch kind {
-        case .opencode: return "OpenCode"
         case .openai: return "OpenAI-совместимый"
         case .anthropic: return "Anthropic-совместимый"
         }
@@ -83,22 +75,7 @@ struct AIProvider: Codable, Equatable, Identifiable {
     }
 
     var detail: String {
-        switch kind {
-        case .opencode:
-            let p = providerID.isEmpty ? "?" : providerID
-            let m = model.isEmpty ? "?" : model
-            return "\(p) / \(m)"
-        case .openai, .anthropic:
-            return model.isEmpty ? baseURL : "\(baseURL) / \(model)"
-        }
-    }
-
-    static func openCodeDefault() -> AIProvider {
-        AIProvider(name: "DeepSeek",
-                   kind: .opencode,
-                   providerID: "deepseek",
-                   model: "deepseek-flash",
-                   baseURL: "")
+        model.isEmpty ? baseURL : model
     }
 }
 
@@ -154,14 +131,13 @@ struct Settings: Codable, Equatable {
 
     /// Поля старого формата — только для миграции.
     private enum LegacyKeys: String, CodingKey {
-        case provider, model, baseURL, processingMode, useOpenCode, recognitionEngine
+        case model, baseURL, processingMode, recognitionEngine
     }
 
     init() {
-        let provider = AIProvider.openCodeDefault()
-        providers = [provider]
-        dictationProviderID = provider.id
-        improveProviderID = provider.id
+        providers = []
+        dictationProviderID = nil
+        improveProviderID = nil
     }
 
     var dictationProvider: AIProvider? {
@@ -256,28 +232,23 @@ struct Settings: Codable, Equatable {
 
     private mutating func migrateLegacy(_ decoder: Decoder) {
         guard let c = try? decoder.container(keyedBy: LegacyKeys.self) else { return }
-        let legacyProvider = ((try? c.decodeIfPresent(String.self, forKey: .provider)) ?? nil) ?? "deepseek"
         let legacyModel = ((try? c.decodeIfPresent(String.self, forKey: .model)) ?? nil) ?? "deepseek-flash"
         let legacyBaseURL = ((try? c.decodeIfPresent(String.self, forKey: .baseURL)) ?? nil) ?? ""
-        let legacyUseOpenCode = ((try? c.decodeIfPresent(Bool.self, forKey: .useOpenCode)) ?? nil) ?? true
         let legacyModeValue: String? = (try? c.decodeIfPresent(String.self, forKey: .processingMode)) ?? nil
-        let legacyMode: String
-        if let mode = legacyModeValue {
-            legacyMode = mode
-        } else if !legacyBaseURL.isEmpty {
-            legacyMode = "direct"
-        } else if legacyUseOpenCode {
-            legacyMode = "opencode"
-        } else {
-            legacyMode = "off"
+        let legacyMode = legacyModeValue ?? "direct"
+
+        // Профиль без базового URL работать не может: OpenCode больше не
+        // поддерживается, поэтому старый профиль такого вида не создаётся.
+        guard !legacyBaseURL.isEmpty else {
+            providers = []
+            dictationProviderID = nil
+            improveProviderID = nil
+            improveEnabled = false
+            return
         }
 
-        let kind: AIProviderKind = (legacyMode == "direct" || !legacyBaseURL.isEmpty)
-            ? .openai
-            : .opencode
         let profile = AIProvider(name: "Профиль по умолчанию",
-                                 kind: kind,
-                                 providerID: legacyProvider,
+                                 kind: .openai,
                                  model: legacyModel,
                                  baseURL: legacyBaseURL)
         providers = [profile]
@@ -309,11 +280,38 @@ enum SettingsStore {
         }
         try? FileManager.default.setAttributes([.posixPermissions: 0o600],
                                                ofItemAtPath: url.path)
-        guard let settings = try? JSONDecoder().decode(Settings.self, from: data) else {
+
+        let raw = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        var payload = data
+        var removedProfiles: [UUID] = []
+        var filteredLegacyProfiles = false
+
+        if let providers = raw?["providers"] as? [[String: Any]] {
+            let kept = providers.filter { ($0["kind"] as? String) != "opencode" }
+            if kept.count != providers.count {
+                for entry in providers where (entry["kind"] as? String) == "opencode" {
+                    if let text = entry["id"] as? String, let id = UUID(uuidString: text) {
+                        removedProfiles.append(id)
+                    }
+                }
+                if var updated = raw {
+                    updated["providers"] = kept
+                    if let filtered = try? JSONSerialization.data(withJSONObject: updated) {
+                        payload = filtered
+                    }
+                }
+                filteredLegacyProfiles = true
+            }
+        }
+
+        guard let settings = try? JSONDecoder().decode(Settings.self, from: payload) else {
             return Settings()
         }
 
-        let raw = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        for id in removedProfiles {
+            Keychain.delete(account: AIProvider.keychainAccount(for: id))
+        }
+
         if raw?["providers"] == nil {
             // Старый settings.json: переносим ключ в аккаунт нового профиля.
             if let direct = settings.providers.first(where: { $0.kind == .openai }),
@@ -322,6 +320,8 @@ enum SettingsStore {
                !oldKey.isEmpty {
                 Keychain.set(oldKey, for: direct.keychainAccount)
             }
+            save(settings)
+        } else if filteredLegacyProfiles {
             save(settings)
         }
         return settings

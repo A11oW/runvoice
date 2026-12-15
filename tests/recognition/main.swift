@@ -375,9 +375,12 @@ func runChecks() throws {
     try fakeModel.write(to: unlinkOnly)
     var removalSettings = saved
     removalSettings.whisperExternalModelPaths = [external.path, unlinkOnly.path]
-    var removableProvider = AIProvider.openCodeDefault()
-    removableProvider.name = "Черновики"
-    let protectedProvider = AIProvider.openCodeDefault()
+    let removableProvider = AIProvider(name: "Черновики", kind: .openai,
+                                       model: "fixture-model",
+                                       baseURL: "https://api.example.com/v1")
+    let protectedProvider = AIProvider(name: "Защищённый", kind: .anthropic,
+                                       model: "fixture-model",
+                                       baseURL: "https://api.anthropic.com")
     removalSettings.providers = [removableProvider, protectedProvider]
     removalSettings.dictationProviderID = protectedProvider.id
     SettingsStore.save(removalSettings)
@@ -419,7 +422,7 @@ func runChecks() throws {
     let providerTable = views().compactMap { $0 as? NSTableView }.first!
     expect(providerTable.tableColumns.map(\.title) == ["", "Профиль", "Тип", "Модель", ""],
            "В провайдерах только три колонки данных, отметки и действия")
-    expect(!button { $0.accessibilityLabel() == "Выбрать провайдера DeepSeek" }.isEnabled,
+    expect(!button { $0.accessibilityLabel() == "Выбрать провайдера Защищённый" }.isEnabled,
            "Используемый профиль защищён от удаления")
     button { $0.accessibilityLabel() == "Выбрать провайдера Черновики" }.performClick(nil)
     expect(labels().contains("Выбрано: 1. Всего: 2"), "У провайдеров единый счётчик отмеченных строк")

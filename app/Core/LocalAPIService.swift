@@ -303,7 +303,7 @@ final class LocalAPIService {
         if settings.apiImproveText && settings.dictationProvider == nil {
             finish(job, .failure(LocalAPIError(503, "Выберите профиль AI-правки диктовки или отключите правку API"))); return
         }
-        let apiKey: String? = settings.apiImproveText && settings.dictationProvider?.kind.usesAPIKey == true
+        let apiKey: String? = settings.apiImproveText && settings.dictationProvider != nil
             ? (Keychain.value(for: settings.dictationProvider!.keychainAccount) ?? "") : nil
         status = engine.isReady && readyProfile == Self.profile(settings) ? "Распознаёт…" : "Прогревается…"
         prepare(settings) { [weak self, weak job] result in
@@ -333,7 +333,8 @@ final class LocalAPIService {
                                 guard let self, let job, self.active === job else { return }
                                 switch result {
                                 case .success(let corrected): self.finish(job, .success(corrected))
-                                case .failure: self.finish(job, .failure(LocalAPIError(502, "Ошибка AI-правки API")))
+                                case .failure(let error):
+                                    self.finish(job, .failure(LocalAPIError(502, error.localizedDescription)))
                                 }
                             }
                         }

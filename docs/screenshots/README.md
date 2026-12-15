@@ -48,7 +48,9 @@
 | Распознавание: FluidAudio, те же таблицы для совместимых моделей | [settings-fluid.png](settings-fluid.png) |
 | Словарь (пояснение применения, карточка терминов и кнопка добавления в нижней панели) | [settings-dictionary.png](settings-dictionary.png) |
 | Провайдеры (список профилей, меню действий, добавление) | [settings-providers.png](settings-providers.png) |
+| Провайдеры без профилей (чистая установка или после миграции) | [settings-providers-empty.png](settings-providers-empty.png) |
 | Постобработка (выбор провайдеров, промпты) | [settings-ai.png](settings-ai.png) |
+| Постобработка без профилей («AI не используется») | [settings-ai-empty.png](settings-ai-empty.png) |
 | Постобработка → улучшение выделенного текста | [settings-improve.png](settings-improve.png) |
 | Постобработка → промпт саммари аудио | [settings-summary.png](settings-summary.png) |
 | История (хранение, поиск и список) | [settings-history.png](settings-history.png) |

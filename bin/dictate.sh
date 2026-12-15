@@ -1,5 +1,5 @@
 #!/bin/bash
-# dictate.sh — голосовая диктовка с коррекцией текста через OpenCode.
+# dictate.sh — голосовая диктовка с коррекцией текста через API-провайдера.
 #
 # Использование:
 #   dictate.sh toggle        # ⌥Space: начать запись / остановить и вставить
@@ -56,9 +56,7 @@ WHISPER_THREADS="${WHISPER_THREADS:-8}"
 WHISPER_PROMPT="${WHISPER_PROMPT:-}"
 MIC_NAME="${MIC_NAME:-}"
 
-OC_PROVIDER="${OC_PROVIDER:-deepseek}"
 OC_MODEL_ID="${OC_MODEL_ID:-deepseek-flash}"
-OC_VARIANT="${OC_VARIANT:-none}"          # none = без «мышления» (заметно быстрее)
 
 WHISPER_SERVER_BIN="${WHISPER_SERVER_BIN:-}"
 if [ -z "$WHISPER_SERVER_BIN" ]; then
@@ -141,7 +139,7 @@ status() {
     case "$st" in
       recording)    notify "🎤 Слушаю…" ;;
       transcribing) notify "…распознаю" ;;
-      fixing)       notify "…исправляю через OpenCode" ;;
+      fixing)       notify "…обрабатываю текст" ;;
       done)         notify "✅ Готово" ;;
       info)         notify "$msg" ;;
       error)        notify "⚠️ ${msg:-Ошибка}" ;;
@@ -151,31 +149,6 @@ status() {
 err() { log "ERR $1"; status error "$1"; }
 
 now_ms() { /usr/bin/perl -MTime::HiRes=time -e 'print int(time()*1000)' 2>/dev/null; }
-
-is_safe_exec() {
-  local path="$1" mode tail
-  [ -x "$path" ] || return 1
-  mode="$(stat -f '%Lp' "$path" 2>/dev/null)" || return 1
-  tail="${mode: -2}"
-  [ $((8#$tail & 8#022)) -eq 0 ]
-}
-
-if [ "${DICTATE_USE_OC:-1}" != "0" ] && \
-   { [ "$ACTION" = "toggle" ] || [ "$ACTION" = "stop" ] || [ "$ACTION" = "finish" ]; } && \
-   [ "${DICTATE_AI_KIND:-opencode}" = "opencode" ]; then
-  if [ -n "${OC_BIN:-}" ] && ! is_safe_exec "$OC_BIN"; then
-    log "opencode: небезопасный OC_BIN — игнор"
-    OC_BIN=""
-  fi
-  if [ -z "${OC_BIN:-}" ]; then
-    for c in /opt/homebrew/bin/opencode \
-             /usr/local/bin/opencode \
-             "$(command -v opencode 2>/dev/null)" \
-             "$HOME"/.npm/_npx/*/node_modules/.bin/opencode; do
-      [ -n "$c" ] && is_safe_exec "$c" && { OC_BIN="$c"; break; }
-    done
-  fi
-fi
 
 # индекс микрофона кэшируем: `ffmpeg -list_devices` стоит ~0.4 с
 MIC_CACHE="$STATE/mic_index"
@@ -341,20 +314,38 @@ safe_ai_url() {
 }
 
 # generate_fix <raw> -> исправленный текст в stdout.
-# Тип AI задаётся DICTATE_AI_KIND: openai | anthropic | opencode.
+# Тип AI задаётся DICTATE_AI_KIND: openai | anthropic.
+# HTTP-код классифицируется для лога; тело ответа не логируется.
+http_class() {
+  case "$1" in
+    2??) printf 'ok' ;;
+    401|403) printf 'auth' ;;
+    404) printf 'notfound' ;;
+    5??) printf 'server' ;;
+    ''|000) printf 'network' ;;
+    *) printf 'http' ;;
+  esac
+}
+
 generate_fix() {
   local raw="$1"
   local sys="$PROMPT_FIX"
   local kind="${DICTATE_AI_KIND:-}"
 
-  if [ -z "$kind" ]; then
-    if [ -n "${OC_BASE_URL:-}" ]; then kind=openai; else kind=opencode; fi
-  fi
-
   if [ "${DICTATE_USE_OC:-1}" = "0" ]; then
     log "generate: AI отключён — RAW"
     printf '%s' "$raw"
     return 0
+  fi
+
+  if [ -z "$kind" ]; then
+    if [ -n "${OC_BASE_URL:-}" ]; then
+      kind=openai
+    else
+      log "generate: AI не выбран — RAW"
+      printf '%s' "$raw"
+      return 0
+    fi
   fi
 
   case "$kind" in
@@ -379,18 +370,28 @@ generate_fix() {
       apayload="$(jq -cn --arg model "$OC_MODEL_ID" --arg sys "$sys" --arg raw "$raw" \
         '{model: $model, max_tokens: 4096, temperature: 0, system: $sys,
           messages: [{role: "user", content: ("<text>" + $raw + "</text>")}]}')"
-      log "generate: anthropic $aurl model=$OC_MODEL_ID"
+      local aresponse acode astatus
       if [ -n "$akey" ]; then
-        curl -s --max-time 120 -H 'Content-Type: application/json' \
+        aresponse="$(curl -s --max-time 120 -w $'\n%{http_code}' \
+          -H 'Content-Type: application/json' \
           -H "x-api-key: $akey" -H 'anthropic-version: 2023-06-01' \
-          -d "$apayload" -- "$aurl" 2>>"$LOG" \
-          | jq -r '[.content[]? | select(.type == "text") | .text] | join("")' 2>>"$LOG"
+          -d "$apayload" -- "$aurl" 2>>"$LOG")"
       else
-        curl -s --max-time 120 -H 'Content-Type: application/json' \
+        aresponse="$(curl -s --max-time 120 -w $'\n%{http_code}' \
+          -H 'Content-Type: application/json' \
           -H 'anthropic-version: 2023-06-01' \
-          -d "$apayload" -- "$aurl" 2>>"$LOG" \
-          | jq -r '[.content[]? | select(.type == "text") | .text] | join("")' 2>>"$LOG"
+          -d "$apayload" -- "$aurl" 2>>"$LOG")"
       fi
+      astatus=$?
+      acode="${aresponse##*$'\n'}"
+      [ "$astatus" -ne 0 ] && acode=""
+      log "generate: anthropic $aurl status=${acode:-network} class=$(http_class "$acode") model=$OC_MODEL_ID"
+      case "$acode" in
+        2??)
+          printf '%s' "${aresponse%$'\n'*}" \
+            | jq -r '[.content[]? | select(.type == "text") | .text] | join("")' 2>>"$LOG"
+          ;;
+      esac
       ;;
 
     openai)
@@ -410,25 +411,32 @@ generate_fix() {
       local opayload
       opayload="$(jq -cn --arg model "$OC_MODEL_ID" --arg sys "$sys" --arg raw "$raw" \
         '{model: $model, temperature: 0, messages: [{role: "system", content: $sys}, {role: "user", content: ("<text>" + $raw + "</text>")}]}')"
-      log "generate: openai $ourl model=$OC_MODEL_ID"
+      local oresponse ocode ostatus
       if [ -n "$okey" ]; then
-        curl -s --max-time 120 -H 'Content-Type: application/json' \
-          -H "Authorization: Bearer $okey" -d "$opayload" -- "$ourl" 2>>"$LOG" \
-          | jq -r '.choices[0].message.content // empty' 2>>"$LOG"
+        oresponse="$(curl -s --max-time 120 -w $'\n%{http_code}' \
+          -H 'Content-Type: application/json' \
+          -H "Authorization: Bearer $okey" -d "$opayload" -- "$ourl" 2>>"$LOG")"
       else
-        curl -s --max-time 120 -H 'Content-Type: application/json' \
-          -d "$opayload" -- "$ourl" 2>>"$LOG" \
-          | jq -r '.choices[0].message.content // empty' 2>>"$LOG"
+        oresponse="$(curl -s --max-time 120 -w $'\n%{http_code}' \
+          -H 'Content-Type: application/json' \
+          -d "$opayload" -- "$ourl" 2>>"$LOG")"
       fi
+      ostatus=$?
+      ocode="${oresponse##*$'\n'}"
+      [ "$ostatus" -ne 0 ] && ocode=""
+      log "generate: openai $ourl status=${ocode:-network} class=$(http_class "$ocode") model=$OC_MODEL_ID"
+      case "$ocode" in
+        2??)
+          printf '%s' "${oresponse%$'\n'*}" \
+            | jq -r '.choices[0].message.content // empty' 2>>"$LOG"
+          ;;
+      esac
       ;;
 
     *)
-      local body
-      body="$(jq -cn --arg sys "$sys" --arg raw "$raw" --arg prov "$OC_PROVIDER" --arg id "$OC_MODEL_ID" --arg var "$OC_VARIANT" \
-        '{prompt: ($sys + "\n\n<text>" + $raw + "</text>"), model: ({providerID: $prov, id: $id} + (if $var == "" then {} else {variant: $var} end))}')"
-      log "generate: opencode provider=$OC_PROVIDER model=$OC_MODEL_ID"
-      "${OC_BIN:-opencode}" api post /api/experimental/generate --data "$body" 2>>"$LOG" \
-        | jq -r '.data.text // empty' 2>>"$LOG"
+      log "generate: неизвестный DICTATE_AI_KIND=$kind — RAW"
+      printf '%s' "$raw"
+      return 0
       ;;
   esac
 }
@@ -508,7 +516,7 @@ process_wav() {
   if [ "${DICTATE_USE_OC:-1}" = "0" ]; then
     log "generate: AI disabled"
   else
-    log "generate: AI response ${ai_elapsed}ms kind=${DICTATE_AI_KIND:-auto} model=${OC_MODEL_ID:-?}"
+    log "generate: AI response ${ai_elapsed}ms kind=${DICTATE_AI_KIND:-none} model=${OC_MODEL_ID:-?}"
   fi
   if [ -z "$fixed" ]; then
     log "generate: пустой ответ — подставляю RAW"

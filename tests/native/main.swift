@@ -50,6 +50,27 @@ expect(terms == ["Cypress", "Playwright", "GitHub Actions", "Кириллица"
 expect(SpeechVocabulary.normalize((0..<100).map { "word\($0)" }).count == 64, "Ограничение размера словаря")
 expect(SpeechVocabulary.prompt(Array(repeating: String(repeating: "я", count: 79), count: 100)).utf8.count <= 800, "Лимит UTF-8")
 let legacy = try JSONDecoder().decode(Settings.self, from: Data("{}".utf8))
+let fresh = Settings()
+expect(fresh.providers.isEmpty && fresh.dictationProviderID == nil && fresh.improveProviderID == nil,
+       "Новые настройки не создают AI-профилей")
+expect(legacy.providers.isEmpty && !legacy.improveEnabled,
+       "Старый JSON без baseURL не создаёт профиль и выключает улучшение")
+let legacyDirect = try JSONDecoder().decode(Settings.self,
+    from: Data("{\"provider\":\"deepseek\",\"model\":\"legacy-model\",\"baseURL\":\"https://api.example.com/v1\",\"processingMode\":\"direct\"}".utf8))
+expect(legacyDirect.providers.count == 1,
+       "Старый профиль с baseURL мигрирует в один профиль")
+expect(legacyDirect.providers.first?.kind == .openai && legacyDirect.providers.first?.model == "legacy-model",
+       "Старый direct-профиль становится OpenAI-совместимым с прежней моделью")
+expect(legacyDirect.dictationProviderID == legacyDirect.providers.first?.id
+       && legacyDirect.improveProviderID == legacyDirect.providers.first?.id,
+       "Мигрированный профиль выбран для диктовки и улучшения")
+let encodedProvider = try JSONEncoder().encode(legacyDirect)
+let encodedProviderJSON = (try? JSONSerialization.jsonObject(with: encodedProvider)) as? [String: Any]
+let encodedProviders = encodedProviderJSON?["providers"] as? [[String: Any]]
+expect(encodedProviders?.first?["providerID"] == nil,
+       "Поле providerID больше не пишется в settings.json")
+expect(encodedProviders?.first?["kind"] as? String == "openai",
+       "Тип профиля сохраняется как openai")
 expect(WhisperModelCatalog.models.count == 17, "Каталог содержит базовые и экспериментальные RU/EN-варианты Whisper")
 expect(Set(WhisperModelCatalog.models.map(\.id)).count == WhisperModelCatalog.models.count, "Варианты Whisper не дублируются")
 expect(["tiny", "base", "small", "medium", "large-v2", "large-v3", "large-v3-turbo-q5_0", "large-v3-turbo-q8_0"].allSatisfy { id in

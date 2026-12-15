@@ -2,45 +2,12 @@ import Foundation
 
 // MARK: - Проверка зависимостей
 
-enum OpenCodeLocator {
-    static func find() -> String? {
-        let fm = FileManager.default
-        let home = fm.homeDirectoryForCurrentUser
-
-        // Сначала стандартные установки, затем PATH, только потом npm-кэш.
-        for path in ["/opt/homebrew/bin/opencode", "/usr/local/bin/opencode"] {
-            if isSafeExecutable(path) { return path }
-        }
-        if let path = Dependency.locateExecutable("opencode"), isSafeExecutable(path) {
-            return path
-        }
-
-        let base = home.appendingPathComponent(".npm/_npx")
-        if let dirs = try? fm.contentsOfDirectory(at: base, includingPropertiesForKeys: nil) {
-            for dir in dirs {
-                let path = dir.appendingPathComponent("node_modules/.bin/opencode").path
-                if isSafeExecutable(path) { return path }
-            }
-        }
-        return nil
-    }
-
-    private static func isSafeExecutable(_ path: String) -> Bool {
-        let fm = FileManager.default
-        guard fm.isExecutableFile(atPath: path),
-              let attrs = try? fm.attributesOfItem(atPath: path),
-              let mode = attrs[.posixPermissions] as? NSNumber else { return false }
-        // Не запускаем файлы, доступные на запись группе или всем.
-        return (mode.intValue & 0o022) == 0
-    }
-}
-
 enum Dependency: CaseIterable, Equatable {
-    case ffmpeg, whisperServer, whisperCli, whisperModel, vadModel, opencode
+    case ffmpeg, whisperServer, whisperCli, whisperModel, vadModel
 
     /// Что показываем в «Диагностике». Встроенные компоненты (whisper-server,
     /// whisper-cli, VAD) не выводим — они всегда часть бандла.
-    static let diagnosticsCases: [Dependency] = [.whisperModel, .opencode]
+    static let diagnosticsCases: [Dependency] = [.whisperModel]
 
     /// Поиск исполняемого файла в PATH и типовых каталогах Homebrew.
     static func locateExecutable(_ name: String) -> String? {
@@ -62,7 +29,6 @@ enum Dependency: CaseIterable, Equatable {
         case .whisperCli: return "whisper-cli"
         case .whisperModel: return "Модель Whisper"
         case .vadModel: return "VAD-модель"
-        case .opencode: return "OpenCode CLI"
         }
     }
 
@@ -80,7 +46,6 @@ enum Dependency: CaseIterable, Equatable {
         case .vadModel:
             return WhisperModelStore.bundledVAD?.path
                 ?? home.appendingPathComponent(".local/share/whisper/ggml-silero-v5.1.2.bin").path
-        case .opencode: return "npx-кэш или /opt/homebrew/bin/opencode"
         }
     }
 
@@ -97,8 +62,6 @@ enum Dependency: CaseIterable, Equatable {
             return WhisperModelStore.activeModel(settings: SettingsStore.load()) != nil
         case .vadModel:
             return fm.fileExists(atPath: expected)
-        case .opencode:
-            return OpenCodeLocator.find() != nil
         }
     }
 }

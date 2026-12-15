@@ -11,13 +11,9 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
 
     private var nameField: NSTextField!
     private var kindControl: NSSegmentedControl!
-    private var providerField: NSTextField!
     private var modelField: NSTextField!
     private var baseURLField: NSTextField!
     private var apiKeyField: NSSecureTextField!
-    private var providerGroup: NSStackView!
-    private var baseURLGroup: NSStackView!
-    private var apiKeyGroup: NSStackView!
     private var hint: NSTextField!
     private var testButton: NSButton!
     private var testLabel: NSTextField!
@@ -72,25 +68,19 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
         let nameGroup = fieldGroup("Название", field: nameField)
 
         let kindLabel = label("Тип")
-        kindControl = NSSegmentedControl(labels: ["OpenCode", "OpenAI", "Anthropic"],
+        kindControl = NSSegmentedControl(labels: ["OpenAI", "Anthropic"],
                                          trackingMode: .selectOne,
                                          target: self,
                                          action: #selector(kindChanged))
         kindControl.segmentStyle = .rounded
         switch provider.kind {
-        case .opencode: kindControl.selectedSegment = 0
-        case .openai: kindControl.selectedSegment = 1
-        case .anthropic: kindControl.selectedSegment = 2
+        case .openai: kindControl.selectedSegment = 0
+        case .anthropic: kindControl.selectedSegment = 1
         }
         let kindRow = NSStackView(views: [kindLabel, kindControl])
         kindRow.orientation = .horizontal
         kindRow.alignment = .centerY
         kindRow.spacing = DesignTokens.ProviderEditor.kindRowGap
-
-        providerField = NSTextField()
-        providerField.placeholderString = "deepseek"
-        providerField.stringValue = provider.providerID
-        providerGroup = fieldGroup("Провайдер OpenCode", field: providerField)
 
         modelField = NSTextField()
         modelField.placeholderString = "deepseek-flash"
@@ -100,12 +90,12 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
         baseURLField = NSTextField()
         baseURLField.placeholderString = "https://api.example.com/v1"
         baseURLField.stringValue = provider.baseURL
-        baseURLGroup = fieldGroup("Базовый URL (OpenAI-compatible)", field: baseURLField)
+        let baseURLGroup = fieldGroup("Базовый URL", field: baseURLField)
 
         apiKeyField = NSSecureTextField()
         apiKeyField.placeholderString = "если нужен"
         apiKeyField.stringValue = apiKey
-        apiKeyGroup = fieldGroup("API-ключ", field: apiKeyField)
+        let apiKeyGroup = fieldGroup("API-ключ", field: apiKeyField)
 
         hint = NSTextField(wrappingLabelWithString: "")
         hint.font = DesignTokens.Typography.footnote
@@ -134,7 +124,7 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
         footer.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(footer)
 
-        let rows: [NSView] = [title, subtitle, nameGroup, kindRow, providerGroup,
+        let rows: [NSView] = [title, subtitle, nameGroup, kindRow,
                               modelGroup, baseURLGroup, apiKeyGroup, hint, testRow]
         for row in rows {
             stack.addArrangedSubview(row)
@@ -173,26 +163,19 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
 
     private var selectedKind: AIProviderKind {
         switch kindControl.selectedSegment {
-        case 1: return .openai
-        case 2: return .anthropic
-        default: return .opencode
+        case 1: return .anthropic
+        default: return .openai
         }
     }
 
     @objc private func kindChanged() {
         let kind = selectedKind
-        let api = kind.usesAPIKey
-        providerGroup?.isHidden = api
-        baseURLGroup?.isHidden = !api
-        apiKeyGroup?.isHidden = !api
         if kind == .anthropic {
             baseURLField.placeholderString = "https://api.anthropic.com"
             hint?.stringValue = "Запросы идут в {URL}/v1/messages. Заголовки: x-api-key и anthropic-version."
-        } else if kind == .openai {
+        } else {
             baseURLField.placeholderString = "https://api.openai.com/v1"
             hint?.stringValue = "Запросы идут в {URL}/chat/completions с Authorization: Bearer."
-        } else {
-            hint?.stringValue = "Провайдер и модель должны быть доступны в OpenCode CLI."
         }
         testLabel?.stringValue = ""
     }
@@ -201,7 +184,6 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
         var result = provider
         result.name = nameField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         result.kind = selectedKind
-        result.providerID = providerField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         result.model = modelField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         result.baseURL = baseURLField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         return result
@@ -239,22 +221,15 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
             alert("Укажите модель.")
             return
         }
-        if candidate.kind == .opencode {
-            guard !candidate.providerID.isEmpty else {
-                alert("Укажите provider ID OpenCode.")
-                return
-            }
-        } else {
-            guard !candidate.baseURL.isEmpty else {
-                alert("Укажите базовый URL для своего API.")
-                return
-            }
-            do {
-                candidate.baseURL = try AIProviderURL.validateBase(candidate.baseURL)
-            } catch {
-                alert(error.localizedDescription)
-                return
-            }
+        guard !candidate.baseURL.isEmpty else {
+            alert("Укажите базовый URL для своего API.")
+            return
+        }
+        do {
+            candidate.baseURL = try AIProviderURL.validateBase(candidate.baseURL)
+        } catch {
+            alert(error.localizedDescription)
+            return
         }
         let duplicate = existingNames.contains {
             $0.lowercased() == candidate.name.lowercased()
@@ -264,9 +239,7 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
             return
         }
 
-        let key = candidate.kind.usesAPIKey
-            ? apiKeyField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            : ""
+        let key = apiKeyField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         onSave?(candidate, key)
         closeSheet()
     }

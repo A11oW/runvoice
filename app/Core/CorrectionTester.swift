@@ -6,8 +6,12 @@ enum AIClient {
         case noProvider
         case noBaseURL
         case invalidBaseURL(String)
-        case noOpenCode
-        case badResponse(String)
+        case unauthorized
+        case notFound
+        case serverUnavailable(Int)
+        case httpStatus(Int)
+        case network
+        case badResponse
         case emptyAnswer
 
         var errorDescription: String? {
@@ -15,9 +19,27 @@ enum AIClient {
             case .noProvider: return "Не выбран AI-провайдер"
             case .noBaseURL: return "Не задан базовый URL для своего API"
             case .invalidBaseURL(let text): return text
-            case .noOpenCode: return "OpenCode CLI не найден"
-            case .badResponse(let text): return "Некорректный ответ: \(text)"
+            case .unauthorized: return "Ключ отклонён: проверьте API-ключ профиля."
+            case .notFound: return "Модель не найдена: проверьте профиль."
+            case .serverUnavailable: return "Сервис провайдера недоступен, попробуйте позже."
+            case .httpStatus(let code): return "Провайдер вернул ошибку \(code)."
+            case .network: return "Нет связи с провайдером: проверьте сеть."
+            case .badResponse: return "Некорректный ответ провайдера."
             case .emptyAnswer: return "Модель вернула пустой ответ"
+            }
+        }
+
+        /// Дополнение для журнала: код и класс ошибки без тела ответа.
+        var logDetail: String {
+            switch self {
+            case .unauthorized: return "status=401 class=auth"
+            case .notFound: return "status=404 class=notfound"
+            case .serverUnavailable(let code): return "status=\(code) class=server"
+            case .httpStatus(let code): return "status=\(code) class=http"
+            case .network: return "class=network"
+            case .badResponse: return "class=bad-response"
+            case .emptyAnswer: return "class=empty-answer"
+            case .noProvider, .noBaseURL, .invalidBaseURL: return "class=configuration"
             }
         }
     }
@@ -42,7 +64,8 @@ enum AIClient {
                 case .failure(let error):
                     let message = error.localizedDescription
                         .replacingOccurrences(of: "\n", with: " ")
-                    Log.write("ai: provider=\(provider.displayTitle) kind=\(kind) model=\(provider.model) elapsed=\(elapsed)ms error=\(message.prefix(200))")
+                    let detail = (error as? AIError)?.logDetail ?? "class=unknown"
+                    Log.write("ai: provider=\(provider.displayTitle) kind=\(kind) model=\(provider.model) elapsed=\(elapsed)ms \(detail) error=\(message.prefix(200))")
                 }
             }
             completion(result)
@@ -70,13 +93,6 @@ enum AIClient {
                 }
                 anthropicRequest(provider: provider, system: system, text: text,
                                  baseURL: base, apiKey: apiKey, cancellation: cancellation, completion: timedCompletion)
-            case .opencode:
-                guard let opencode = OpenCodeLocator.find() else {
-                    finish(.failure(AIError.noOpenCode), timedCompletion)
-                    return
-                }
-                openCodeRequest(provider: provider, system: system, text: text,
-                                binary: opencode, cancellation: cancellation, completion: timedCompletion)
             }
         }
         launch()
@@ -97,7 +113,7 @@ enum AIClient {
             urlString = baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/chat/completions"
         }
         guard let url = URL(string: urlString) else {
-            finish(.failure(AIError.badResponse("некорректный URL \(urlString)")), completion)
+            finish(.failure(AIError.badResponse), completion)
             return
         }
 
@@ -110,7 +126,7 @@ enum AIClient {
             ],
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: payload) else {
-            finish(.failure(AIError.badResponse("не удалось собрать JSON")), completion)
+            finish(.failure(AIError.badResponse), completion)
             return
         }
 
@@ -124,9 +140,13 @@ enum AIClient {
         }
         request.httpBody = data
 
-        let task = session.dataTask(with: request) { data, _, error in
+        let task = session.dataTask(with: request) { data, response, error in
             if let error {
-                finish(.failure(error), completion)
+                finish(.failure(transportError(error)), completion)
+                return
+            }
+            if let failure = httpFailure(response) {
+                finish(.failure(failure), completion)
                 return
             }
             guard let data,
@@ -134,8 +154,7 @@ enum AIClient {
                   let choices = json["choices"] as? [[String: Any]],
                   let message = choices.first?["message"] as? [String: Any],
                   let text = message["content"] as? String else {
-                let raw = data.flatMap { String(data: $0, encoding: .utf8) } ?? "пусто"
-                finish(.failure(AIError.badResponse(String(raw.prefix(200)))), completion)
+                finish(.failure(AIError.badResponse), completion)
                 return
             }
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -166,7 +185,7 @@ enum AIClient {
             urlString = base + "/v1/messages"
         }
         guard let url = URL(string: urlString) else {
-            finish(.failure(AIError.badResponse("некорректный URL \(urlString)")), completion)
+            finish(.failure(AIError.badResponse), completion)
             return
         }
 
@@ -180,7 +199,7 @@ enum AIClient {
             ],
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: payload) else {
-            finish(.failure(AIError.badResponse("не удалось собрать JSON")), completion)
+            finish(.failure(AIError.badResponse), completion)
             return
         }
 
@@ -195,16 +214,19 @@ enum AIClient {
         }
         request.httpBody = data
 
-        let task = session.dataTask(with: request) { data, _, error in
+        let task = session.dataTask(with: request) { data, response, error in
             if let error {
-                finish(.failure(error), completion)
+                finish(.failure(transportError(error)), completion)
+                return
+            }
+            if let failure = httpFailure(response) {
+                finish(.failure(failure), completion)
                 return
             }
             guard let data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let blocks = json["content"] as? [[String: Any]] else {
-                let raw = data.flatMap { String(data: $0, encoding: .utf8) } ?? "пусто"
-                finish(.failure(AIError.badResponse(String(raw.prefix(200)))), completion)
+                finish(.failure(AIError.badResponse), completion)
                 return
             }
             let text = blocks.compactMap { $0["text"] as? String }.joined()
@@ -218,81 +240,21 @@ enum AIClient {
         task.resume()
     }
 
-    private static func openCodeRequest(provider: AIProvider,
-                                        system: String,
-                                        text: String,
-                                        binary: String,
-                                        cancellation: AIRequestCancellation,
-                                        completion: @escaping (Result<String, Error>) -> Void) {
-        let prompt = system + "\n\n<text>" + text + "</text>"
-        let payload: [String: Any] = [
-            "prompt": prompt,
-            "model": [
-                "providerID": provider.providerID.isEmpty ? "deepseek" : provider.providerID,
-                "id": provider.model.isEmpty ? "deepseek-flash" : provider.model,
-                "variant": "none",
-            ],
-        ]
-        guard let data = try? JSONSerialization.data(withJSONObject: payload),
-              let body = String(data: data, encoding: .utf8) else {
-            finish(.failure(AIError.badResponse("не удалось собрать JSON")), completion)
-            return
-        }
-
-        DispatchQueue.global(qos: .userInitiated).async {
-            guard !cancellation.isCancelled else { return }
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: binary)
-            process.arguments = ["api", "post", "/api/experimental/generate", "--data", body]
-            var environment = ProcessInfo.processInfo.environment
-            environment["PATH"] = "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:"
-                + (environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
-            process.environment = environment
-            let out = Pipe()
-            let err = Pipe()
-            process.standardOutput = out
-            process.standardError = err
-            do {
-                try process.run()
-                cancellation.register { if process.isRunning { process.terminate() } }
-                // Дренируем оба pipe параллельно, чтобы большой ответ не блокировал CLI.
-                let errors = AIDataBox()
-                let group = DispatchGroup()
-                group.enter()
-                DispatchQueue.global().async { errors.value = err.fileHandleForReading.readDataToEndOfFile(); group.leave() }
-                let output = out.fileHandleForReading.readDataToEndOfFile()
-                process.waitUntilExit()
-                group.wait()
-                guard !cancellation.isCancelled else { return }
-                handleOpenCode(output: output, errorData: errors.value, status: process.terminationStatus, completion: completion)
-                return
-            } catch {
-                finish(.failure(error), completion)
-                return
-            }
-
-        }
+    private static func transportError(_ error: Error) -> AIError {
+        .network
     }
 
-    private static func handleOpenCode(output: Data, errorData: Data, status: Int32,
-                                       completion: @escaping (Result<String, Error>) -> Void) {
-        guard status == 0 else {
-            let text = String(data: errorData, encoding: .utf8) ?? ""
-            finish(.failure(AIError.badResponse(String(text.prefix(300)))), completion)
-            return
+    /// Классификация HTTP-ответа без разбора тела: тело в интерфейс и лог не попадает.
+    private static func httpFailure(_ response: URLResponse?) -> AIError? {
+        guard let http = response as? HTTPURLResponse else { return nil }
+        let code = http.statusCode
+        if (200..<300).contains(code) { return nil }
+        switch code {
+        case 401, 403: return .unauthorized
+        case 404: return .notFound
+        case 500...599: return .serverUnavailable(code)
+        default: return .httpStatus(code)
         }
-        guard let json = try? JSONSerialization.jsonObject(with: output) as? [String: Any],
-              let dataObject = json["data"] as? [String: Any],
-              let text = dataObject["text"] as? String else {
-            let text = String(data: output, encoding: .utf8) ?? "пусто"
-            finish(.failure(AIError.badResponse(String(text.prefix(300)))), completion)
-            return
-        }
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            finish(.failure(AIError.emptyAnswer), completion)
-            return
-        }
-        finish(.success(text), completion)
     }
 
     private static let session: URLSession = {
@@ -385,4 +347,3 @@ private final class AIRequestCancellation {
     }
 }
 
-private final class AIDataBox { var value = Data() }
