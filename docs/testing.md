@@ -103,6 +103,16 @@ NSPasteboard требует доступа к службе буфера macOS; �
 | A14 | Сборка на чистом клоне без cmake/сети | Временно убрать cmake/сеть | понятная ошибка, без битого бандла | P2 |
 | A15 | Повторная сборка и установка поверх готового `dist` | Дважды `scripts/build-app.sh`; затем `make install-app` | read-only лицензии FluidAudio перезаписываются, второй проход не падает; `make install-app` собирает приложение один раз и устанавливает его | P1 |
 
+## Лицензия
+
+| ID | Сценарий | Шаги | Ожидаемый результат | P |
+|---|---|---|---|---|
+| Lic1 | Канонический `LICENSE` | `diff <(curl -fsS https://www.apache.org/licenses/LICENSE-2.0.txt) LICENSE` | различий нет; файл отслеживается git | P0 |
+| Lic2 | Ссылка в README | Открыть раздел «Лицензия» в `README.md` и перейти по ссылке | открывается `LICENSE` в корне по относительному пути | P1 |
+| Lic3 | Строка владельца | Найти в `README.md` строку рядом со ссылкой | `Copyright 2026 A11oW` | P1 |
+| Lic4 | Бандл без копии лицензии | `find dist/Runvoice-arm64.app dist/Runvoice-intel.app -name LICENSE` | корневой `LICENSE` в бандл не копируется; остаются только сторонние лицензии | P1 |
+| Lic5 | Сторонние лицензии не изменены | `git diff` по `resources/`, `streaming/`, `scripts/build-app.sh` | пусто; `NOTICE` не создан | P2 |
+
 ## Установка и первый запуск
 
 | ID | Сценарий | Шаги | Ожидаемый результат | P |
@@ -1260,6 +1270,7 @@ grep -E 'dictation profile|improve: provider|summary: (start|done|prompt saved)|
 - [ ] `make app` — обе архитектуры собираются.
 - [ ] `make dmg` — два DMG и `.sha256`.
 - [ ] Подписи и `hdiutil verify` — OK.
+- [ ] Лицензия: `LICENSE` совпадает с эталоном, ссылка в `README.md` и `Copyright 2026 A11oW` на месте.
 - [ ] Smoke-набор на Apple Silicon.
 - [ ] Smoke-набор на Intel (или Intel-срез под Rosetta).
 - [ ] Чистая установка на macOS 15 и новее (минимум одна машина каждого типа).
