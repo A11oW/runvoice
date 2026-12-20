@@ -50,8 +50,18 @@ final class ASRProcess {
         guard let executable else { throw CocoaError(.fileNoSuchFile) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         signal(SIGPIPE, SIG_IGN)
-        process.executableURL = executable
-        process.arguments = [mode, directory.path, model.rawValue]
+        let workerLock = Paths.state.appendingPathComponent("fluid-worker.lock")
+        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        process.arguments = ["-fc", """
+          umask 077
+          zmodload zsh/system || exit 1
+          lock=$1
+          shift
+          : >> "$lock" 2>/dev/null || exit 1
+          chmod 600 "$lock" 2>/dev/null || true
+          zsystem flock -r -e -i 0.05 "$lock" 2>/dev/null || exit 1
+          exec "$@"
+          """, "zsh", workerLock.path, executable.path, mode, directory.path, model.rawValue]
         process.standardInput = input
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
@@ -198,6 +208,10 @@ final class FluidSpeechClient {
         if model.usesWindowedRecognition {
             guard let audio else { fail(); return }
             command["path"] = audio.path
+            let lock = audio.deletingLastPathComponent().appendingPathComponent("writer.lock")
+            if FileManager.default.fileExists(atPath: lock.path) {
+                command["lock"] = lock.path
+            }
         }
         guard worker?.send(command) == true else { fail(); return }
         // Сбой Core ML не должен бесконечно задерживать финальное распознавание.

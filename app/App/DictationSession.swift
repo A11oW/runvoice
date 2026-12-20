@@ -5,15 +5,31 @@ import Foundation
 final class DictationSession {
     var onTranscript: ((String) -> Void)?
     var onSpectrum: (([CGFloat]) -> Void)?
+    var onResultReady: (() -> Void)?
     private let spectrum = AudioSpectrumAnalyzer()
     private let recorder: DictationAudioRecording
     private let fluid: FluidSpeechClient
     private let runner: DictationPipeline
     private let live: LiveTranscriber
     private let loadSettings: () -> Settings
+    private let readKey: (String) throws -> String?
     private var settings = Settings()
+    private var ai = DictationAI.disabled
+    private(set) var finishedWithoutAI = false
     private var generation = UUID()
-    private var audioURL: URL?
+    private final class SessionFiles {
+        let id: UUID
+        let directory: URL
+        let lease: FileLease
+        var pipelineFinished = false
+        var deliveryFinished = false
+        var audioURL: URL { directory.appendingPathComponent("capture.wav") }
+        init(id: UUID, directory: URL, lease: FileLease) {
+            self.id = id; self.directory = directory; self.lease = lease
+        }
+    }
+    private var sessionFiles: SessionFiles?
+    private var lastSessionID: UUID?
     private var phase = "idle"
     private var pauseRequested = false
     private var transition = UUID()
@@ -29,14 +45,23 @@ final class DictationSession {
     }
     var pausedSessionID: UUID? { pauseRequested ? recordingSessionID : nil }
     var isRecording: Bool { phase == "recording" && !pauseRequested }
+    var statusSessionID: UUID? { sessionFiles?.id ?? lastSessionID }
+    var previewText: String { latestFluidPartial }
+    var resultFileURL: URL? { sessionFiles.map { Paths.resultFile(in: $0.directory) } }
+    var hasPendingResult: Bool {
+        guard let files = sessionFiles, files.pipelineFinished, !files.deliveryFinished else { return false }
+        return DictationResultFile.read(Paths.resultFile(in: files.directory)) != nil
+    }
 
     init(runner: DictationPipeline, recorder: DictationAudioRecording = NativeAudioRecorder(),
          fluid: FluidSpeechClient = FluidSpeechClient(), live: LiveTranscriber? = nil,
-         loadSettings: @escaping () -> Settings = SettingsStore.load) {
+         loadSettings: @escaping () -> Settings = SettingsStore.load,
+         readKey: @escaping (String) throws -> String? = { try SettingsStore.readProviderKey(account: $0) }) {
         self.runner = runner
         self.recorder = recorder
         self.fluid = fluid
         self.loadSettings = loadSettings
+        self.readKey = readKey
         let configured = Int(ProcessInfo.processInfo.environment["WHISPER_SERVER_PORT"] ?? "") ?? 8799
         let port = (1...65535).contains(configured) ? configured : 8799
         self.live = live ?? LiveTranscriber(directory: Paths.state, serverURL: URL(string: "http://127.0.0.1:\(port)")!)
@@ -68,6 +93,7 @@ final class DictationSession {
     func toggle() throws {
         if recordingSessionID != nil { stop(); return }
         guard phase == "idle" else { return }
+        if let previous = sessionFiles { cleanupFiles(previous) }
         let settings = loadSettings()
         let useFluid = settings.recognitionTechnology == .fluidAudio
         if useFluid {
@@ -77,14 +103,20 @@ final class DictationSession {
             throw DictationRunner.Failure.missingModel(path: settings.whisperModelPath.isEmpty ? nil : settings.whisperModelPath)
         }
         self.settings = settings
+        ai = DictationAI(settings: settings, readKey: readKey)
+        finishedWithoutAI = false
         pauseRequested = false; transition = UUID(); previewNeedsRestart = false; latestFluidPartial = ""
         spectrum.reset()
         warmGeneration = UUID(); warmTask?.cancel(); warmTask = nil
         generation = UUID()
         let token = generation
-        let url = Paths.state.appendingPathComponent("capture-\(token.uuidString).wav")
-        audioURL = url
-        try? FileManager.default.removeItem(at: Paths.lastResult)
+        lastSessionID = token
+        guard let owned = Paths.createSessionDirectory(token) else {
+            throw Failure.sessionStorage
+        }
+        let files = SessionFiles(id: token, directory: owned.directory, lease: owned.lease)
+        sessionFiles = files
+        let url = files.audioURL
         phase = "preparing"
         status("preparing")
         if useFluid {
@@ -184,7 +216,7 @@ final class DictationSession {
                        self.settings.fluidModel == .nemotron {
                         self.fluid.finishPausedAudio()
                     } else if self.settings.showsRecognitionPreview {
-                        self.live.finishPausedAudio(audioURL: self.audioURL)
+                        self.live.finishPausedAudio(audioURL: self.sessionFiles?.audioURL)
                     }
                     self.reconcilePause()
                 }
@@ -258,35 +290,63 @@ final class DictationSession {
     }
 
     private func process(_ audio: URL, transcript: String?, token: UUID) {
+        guard let files = sessionFiles, files.id == token else { return }
         do {
-            try runner.finish(audio: audio, transcript: transcript, settings: settings) { [weak self] in
+            try runner.finish(audio: audio, transcript: transcript, session: files.directory,
+                              settings: settings, ai: ai) { [weak self] exitStatus in
+                files.pipelineFinished = true
+                let raw = try? String(contentsOf: Paths.guiStatus, encoding: .utf8)
+                let status = raw.flatMap(DictationStatus.init(raw:))
+                let done = exitStatus == 0 && status?.state.key == "done" && status?.sessionID == files.id
+                let resultReady = DictationResultFile.read(Paths.resultFile(in: files.directory)) != nil
+                let fallbackDelivery = !done && resultReady
+                // Shell обязан опубликовать done/error. Защита от аварийного выхода:
+                // при готовом результате не теряем его из-за сбоя публикации статуса.
+                let unfinished = exitStatus != 0
+                    || ["transcribing", "fixing"].contains(status?.state.key ?? "")
+                if !done, !resultReady, unfinished, self?.generation == token {
+                    self?.status("error", "Распознавание завершилось без результата")
+                }
+                if !fallbackDelivery, !done || files.deliveryFinished {
+                    if let self { self.cleanupFiles(files) } else { Self.cleanup(files) }
+                }
                 guard let self, self.generation == token else { return }
                 self.phase = "idle"
-                self.removeAudio()
-                // Shell обязан опубликовать done/error. Защита от аварийного выхода.
-                if let raw = try? String(contentsOf: Paths.status, encoding: .utf8),
-                   ["transcribing", "fixing"].contains(DictationState(raw: raw)?.key ?? "") {
-                    self.status("error", "Распознавание завершилось без результата")
-                }
+                if fallbackDelivery { self.onResultReady?() }
             }
+            finishedWithoutAI = ai == .unavailable
+            ai = .disabled
         } catch DictationRunner.Failure.missingModel(_) {
             fail(Failure.missingWhisperModel)
         } catch { fail(error) }
     }
 
+    func deliveryDidComplete() {
+        latestFluidPartial = ""
+        lastSessionID = nil
+        guard let files = sessionFiles else { return }
+        files.deliveryFinished = true
+        if files.pipelineFinished { cleanupFiles(files) }
+    }
+
     func cancel(message: String = "Запись отменена", error: Bool = false) {
         guard phase == "preparing" || recordingSessionID != nil || error else { return }
         generation = UUID()
+        ai = .disabled
+        finishedWithoutAI = false
         transition = UUID(); pauseRequested = false
         live.stop(); fluid.cancel()
         phase = "idle"
-        let url = audioURL; audioURL = nil
+        latestFluidPartial = ""
+        let files = sessionFiles
+        let sessionID = files?.id
+        sessionFiles = nil
         recorder.stop(discard: true) { _ in
-            if let url { try? FileManager.default.removeItem(at: url) }
+            if let files { Self.cleanup(files) }
         }
         spectrum.reset()
         onSpectrum?([CGFloat](repeating: 0, count: AudioSpectrumAnalyzer.bandCount))
-        status(error ? "error" : "info", message)
+        status(error ? "error" : "info", message, sessionID: sessionID)
     }
 
     func prewarm() {
@@ -299,13 +359,16 @@ final class DictationSession {
             return
         }
         fluid.unload()
+        let configured = Int(ProcessInfo.processInfo.environment["WHISPER_SERVER_PORT"] ?? "") ?? 8799
+        let port = (1...65535).contains(configured) ? configured : 8799
+        let serverURL = URL(string: "http://127.0.0.1:\(port)")!
         let token = UUID(); warmGeneration = token
         runner.warmUp(settings: saved) { [weak self] in
             guard let self, self.warmGeneration == token, !self.isBusy,
                   let model = WhisperModelStore.activeModel(settings: saved),
                   self.warmedModel != model.path,
-                  let marker = try? String(contentsOf: Paths.state.appendingPathComponent("whisper-server.model"), encoding: .utf8),
-                  marker.components(separatedBy: "|").first == model.path,
+                  let pid = Paths.whisperServerSafePID(modelPath: model.path, serverURL: serverURL),
+                  Paths.whisperServerListenerMatches(serverURL: serverURL, pid: pid),
                   let sample = Bundle.main.resourceURL?.appendingPathComponent("warmup.wav"),
                   let wav = try? Data(contentsOf: sample) else { return }
             let boundary = "Runvoice-" + UUID().uuidString
@@ -315,8 +378,6 @@ final class DictationSession {
             }
             body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"warmup.wav\"\r\nContent-Type: audio/wav\r\n\r\n".utf8))
             body.append(wav); body.append(Data("\r\n--\(boundary)--\r\n".utf8))
-            let configured = Int(ProcessInfo.processInfo.environment["WHISPER_SERVER_PORT"] ?? "") ?? 8799
-            let port = (1...65535).contains(configured) ? configured : 8799
             var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/inference")!)
             request.httpMethod = "POST"; request.httpBody = body; request.timeoutInterval = 30
             request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
@@ -343,29 +404,41 @@ final class DictationSession {
     func shutdown() {
         if phase == "preparing" || recordingSessionID != nil { cancel() }
         generation = UUID(); transition = UUID()
+        ai = .disabled
+        finishedWithoutAI = false
+        latestFluidPartial = ""
         warmTask?.cancel(); live.stop(); fluid.unload()
         runner.stopProcessing()
-        removeAudio()
+        if let files = sessionFiles, files.pipelineFinished { cleanupFiles(files) }
     }
     private func fail(_ error: Error) {
-        live.stop(); fluid.cancel(); phase = "idle"; removeAudio()
-        status("error", error.localizedDescription)
+        ai = .disabled
+        finishedWithoutAI = false
+        latestFluidPartial = ""
+        live.stop(); fluid.cancel(); phase = "idle"
+        let sessionID = sessionFiles?.id
+        if let files = sessionFiles { cleanupFiles(files) }
+        status("error", error.localizedDescription, sessionID: sessionID)
     }
-    private func removeAudio() {
-        guard let audioURL else { return }
-        try? FileManager.default.removeItem(at: audioURL)
-        try? FileManager.default.removeItem(at: audioURL.deletingPathExtension().appendingPathExtension("txt"))
-        self.audioURL = nil
+    private func cleanupFiles(_ files: SessionFiles) {
+        if sessionFiles === files { sessionFiles = nil }
+        Self.cleanup(files)
     }
-    private func status(_ state: String, _ message: String = "") {
-        try? (state + (message.isEmpty ? "" : "|" + message)).write(to: Paths.status, atomically: true, encoding: .utf8)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Paths.status.path)
+    private static func cleanup(_ files: SessionFiles) {
+        files.lease.release()
+        _ = Paths.removeSessionDirectory(files.directory)
+    }
+    private func status(_ state: String, _ message: String = "", sessionID: UUID? = nil) {
+        let id = sessionID ?? sessionFiles?.id
+        let raw = DictationStatusFile.encode(state, sessionID: id, message: message)
+        DictationStatusFile.write(raw, to: Paths.guiStatus)
     }
     enum Failure: LocalizedError {
         case missingFluidModel(FluidModel)
         case missingWhisperModel
         case unsupportedFluidAudio
         case fluidRecognitionFailed
+        case sessionStorage
         var errorDescription: String? {
             switch self {
             case .missingFluidModel(let model): return "Скачайте \(model.title) в «Настройки» → «Распознавание» → FluidAudio"
@@ -375,6 +448,8 @@ final class DictationSession {
                 return "FluidAudio недоступен на этом Mac. Выберите whisper.cpp в «Распознавании»"
             case .fluidRecognitionFailed:
                 return "FluidAudio не распознал запись. Проверьте модель в «Распознавании»"
+            case .sessionStorage:
+                return "Не удалось создать временный каталог сессии"
             }
         }
     }

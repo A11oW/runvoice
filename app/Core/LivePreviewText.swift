@@ -72,6 +72,8 @@ struct LivePreviewStabilizer {
     private var displayed = ""
     private var earlyWord = false
 
+    var retainedText: String { stable.joined(separator: " ") }
+
     mutating func update(_ raw: String, windowStart: UInt64, firstWordOnly: Bool = true,
                          settled: Bool = false) -> String? {
         guard let text = LivePreviewText.clean(raw) else { return nil }

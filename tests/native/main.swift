@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import Darwin
 
 var checks = 0
 func expect(_ value: @autoclosure () -> Bool, _ message: String) {
@@ -7,6 +8,25 @@ func expect(_ value: @autoclosure () -> Bool, _ message: String) {
     precondition(value(), message)
 }
 func spin() { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+
+if ProcessInfo.processInfo.environment["RUNVOICE_LOG_TEST_ENSURE"] == "1",
+   let path = ProcessInfo.processInfo.environment["RUNVOICE_LOG_TEST_PATH"] {
+    Log.ensureFile(at: URL(fileURLWithPath: path))
+    exit(0)
+}
+
+if let count = ProcessInfo.processInfo.environment["RUNVOICE_LOG_TEST_WRITER"].flatMap(Int.init),
+   let path = ProcessInfo.processInfo.environment["RUNVOICE_LOG_TEST_PATH"] {
+    let env = ProcessInfo.processInfo.environment
+    let url = URL(fileURLWithPath: path)
+    let size = Int(env["RUNVOICE_LOG_TEST_SIZE"] ?? "0") ?? 0
+    let payload = size > 0 ? String(repeating: "x", count: size) : ""
+    let id = env["RUNVOICE_LOG_TEST_ID"] ?? "0"
+    for index in 0..<count {
+        Log.write("helper-\(id)-\(index) \(payload)", to: url)
+    }
+    exit(0)
+}
 
 testDictationKeyPolicy()
 testEscapeToCancel()
@@ -317,4 +337,273 @@ for model in [FluidModel.parakeetUltra, .parakeetRedux, .phonon25] {
     expect(decoded.fluidModel == model, "Новая модель FluidAudio сохраняется без сброса выбора")
 }
 client.unload()
-print("OK: \(checks) проверок нативного аудиотракта, словаря и миграции")
+
+// Журналы: приватные права, лимит 5 МиБ, один предыдущий файл и ротация под
+// конкурентной записью Swift-потоков, Swift-процессов и bash-скрипта.
+func entryMode(_ url: URL) -> Int? {
+    guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
+    return (attrs[.posixPermissions] as? NSNumber)?.intValue
+}
+func entrySize(_ url: URL) -> Int? {
+    guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path) else { return nil }
+    return (attrs[.size] as? NSNumber)?.intValue
+}
+func runLogHelper(_ url: URL, count: Int, size: Int = 0, id: String) throws -> Process {
+    let process = Process()
+    process.executableURL = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
+    var env = ProcessInfo.processInfo.environment
+    env["RUNVOICE_LOG_TEST_WRITER"] = String(count)
+    env["RUNVOICE_LOG_TEST_PATH"] = url.path
+    env["RUNVOICE_LOG_TEST_SIZE"] = String(size)
+    env["RUNVOICE_LOG_TEST_ID"] = id
+    process.environment = env
+    try process.run()
+    return process
+}
+let logDir = FileManager.default.temporaryDirectory
+    .appendingPathComponent("runvoice-log-tests-\(UUID().uuidString)")
+try FileManager.default.createDirectory(at: logDir, withIntermediateDirectories: true)
+defer { try? FileManager.default.removeItem(at: logDir) }
+let appLog = logDir.appendingPathComponent("app.log")
+let appOld = logDir.appendingPathComponent("app.log.1")
+let appLock = logDir.appendingPathComponent("app.log.lock")
+let appSecondOld = logDir.appendingPathComponent("app.log.2")
+
+try "old\n".write(to: appLog, atomically: true, encoding: .utf8)
+try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: appLog.path)
+Log.write("app perms", to: appLog)
+expect(entryMode(appLog) == 0o600 && entryMode(appLock) == 0o600,
+       "app.log и lock получают приватные права")
+expect(((try? String(contentsOf: appLog, encoding: .utf8)) ?? "").contains("app perms"),
+       "Запись в существующий app.log сохранена")
+try? FileManager.default.removeItem(at: appLog)
+try? FileManager.default.removeItem(at: appOld)
+
+let bigPayload = String(repeating: "a", count: 65_536)
+for index in 0..<90 { Log.write("app-big-\(index) \(bigPayload)", to: appLog) }
+let rotatedActive = (try? String(contentsOf: appLog, encoding: .utf8)) ?? ""
+let rotatedOld = (try? String(contentsOf: appOld, encoding: .utf8)) ?? ""
+expect((entrySize(appLog) ?? .max) <= Log.limit && (entrySize(appOld) ?? .max) <= Log.limit
+       && !FileManager.default.fileExists(atPath: appSecondOld.path),
+       "Переполнение app.log ротирует его в один предыдущий файл в пределах лимита")
+expect(entryMode(appLog) == 0o600 && entryMode(appOld) == 0o600,
+       "Активный и ротированный app.log приватные")
+expect(rotatedActive.contains("app-big-89") && rotatedOld.contains("app-big-") && !rotatedOld.contains("app-big-89"),
+       "Ротация app.log сохраняет свежие строки в активном файле, старые — в предыдущем")
+
+try? FileManager.default.removeItem(at: appLog)
+try? FileManager.default.removeItem(at: appOld)
+let oversized = "old-start\n" + String(repeating: "z", count: Log.limit + 1024) + "\nold-end\n"
+try oversized.write(to: appLog, atomically: true, encoding: .utf8)
+try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: appLog.path)
+let oversizedSize = entrySize(appLog) ?? -1
+expect(entrySize(appLog) == oversizedSize && !FileManager.default.fileExists(atPath: appOld.path),
+       "Существующий app.log не сокращается и не ротируется отдельной миграцией")
+Log.write("after-upgrade", to: appLog)
+let trimmedOld = (try? String(contentsOf: appOld, encoding: .utf8)) ?? ""
+expect((entrySize(appOld) ?? .max) <= Log.limit && (entrySize(appLog) ?? .max) <= Log.limit
+       && entryMode(appOld) == 0o600 && entryMode(appLog) == 0o600,
+       "Первый сверхлимитный app.log сокращается только при ротации")
+expect(trimmedOld.hasSuffix("old-end\n") && !trimmedOld.contains("old-start")
+       && ((try? String(contentsOf: appLog, encoding: .utf8)) ?? "").contains("after-upgrade"),
+       "При ротации предыдущего сверхлимитного файла сохраняется свежий хвост")
+
+try? FileManager.default.removeItem(at: appLog)
+try? FileManager.default.removeItem(at: appOld)
+DispatchQueue.concurrentPerform(iterations: 8) { worker in
+    for index in 0..<40 { Log.write("thread-\(worker)-\(index)", to: appLog) }
+}
+let threaded = (try? String(contentsOf: appLog, encoding: .utf8)) ?? ""
+expect(threaded.split(separator: "\n").count == 320
+       && (0..<8).allSatisfy { worker in (0..<40).allSatisfy { index in threaded.contains("thread-\(worker)-\(index)") } },
+       "Параллельные Swift-потоки не теряют и не смешивают строки app.log")
+
+try? FileManager.default.removeItem(at: appLog)
+try? FileManager.default.removeItem(at: appOld)
+let processWriters = try (0..<6).map { try runLogHelper(appLog, count: 40, id: "p\($0)") }
+for process in processWriters {
+    process.waitUntilExit()
+    expect(process.terminationStatus == 0, "Процесс-писатель app.log завершён")
+}
+let processText = (try? String(contentsOf: appLog, encoding: .utf8)) ?? ""
+let processLines = processText.split(separator: "\n")
+expect(processLines.count == 240 && (0..<6).allSatisfy { writer in
+    (0..<40).allSatisfy { index in processLines.filter { $0.contains("helper-p\(writer)-\(index) ") }.count == 1 }
+}, "Параллельные Swift-процессы не теряют строки app.log")
+
+let ensureLog = logDir.appendingPathComponent("ensure.log")
+let ensureLock = logDir.appendingPathComponent("ensure.log.lock")
+Log.ensureFile(at: ensureLog)
+expect(entryMode(ensureLog) == 0o600 && entryMode(ensureLock) == 0o600 && entrySize(ensureLog) == 0,
+       "Открытие лога из UI создаёт приватный активный файл под общей блокировкой")
+try Data(repeating: 0x66, count: Log.limit - 10).write(to: ensureLog)
+DispatchQueue.concurrentPerform(iterations: 4) { index in
+    if index == 0 { Log.ensureFile(at: ensureLog) }
+    Log.write("ensure-concurrent-\(index)", to: ensureLog)
+}
+let ensuredText = (try? String(contentsOf: ensureLog, encoding: .utf8)) ?? ""
+expect((0..<4).allSatisfy { ensuredText.contains("ensure-concurrent-\($0)") }
+       && entryMode(ensureLog) == 0o600,
+       "Открытие лога из UI не перезаписывает активный файл после ротации")
+
+let blockedOldLog = logDir.appendingPathComponent("blocked.log")
+let blockedPrevious = logDir.appendingPathComponent("blocked.log.1")
+try? FileManager.default.removeItem(at: blockedOldLog)
+try? FileManager.default.removeItem(at: blockedPrevious)
+try Data(repeating: 0x61, count: Log.limit).write(to: blockedOldLog)
+try Data("old-previous".utf8).write(to: blockedPrevious)
+expect(chflags(blockedPrevious.path, UInt32(UF_IMMUTABLE)) == 0, "Предыдущий журнал защищён от замены")
+Log.write("must-not-exceed", to: blockedOldLog)
+expect(entrySize(blockedOldLog) == Log.limit
+       && (try? Data(contentsOf: blockedPrevious)) == Data("old-previous".utf8),
+       "Отказ переноса app.log пропускает строку и не превышает лимит")
+_ = chflags(blockedPrevious.path, 0)
+try? FileManager.default.removeItem(at: blockedOldLog)
+try? FileManager.default.removeItem(at: blockedPrevious)
+
+try? FileManager.default.removeItem(at: appLog)
+try? FileManager.default.removeItem(at: appOld)
+try String(repeating: "q", count: Log.limit - 200).write(to: appLog, atomically: true, encoding: .utf8)
+try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: appLog.path)
+let rotatingWriters = try (0..<4).map { try runLogHelper(appLog, count: 20, size: 32_768, id: "r\($0)") }
+for process in rotatingWriters {
+    process.waitUntilExit()
+    expect(process.terminationStatus == 0, "Процесс-писатель app.log с ротацией завершён")
+}
+expect((entrySize(appLog) ?? .max) <= Log.limit && (entrySize(appOld) ?? .max) <= Log.limit
+       && entryMode(appLog) == 0o600 && entryMode(appOld) == 0o600
+       && !FileManager.default.fileExists(atPath: appSecondOld.path),
+       "Параллельная запись с ротацией сохраняет лимит, один предыдущий файл и права app.log")
+
+let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .deletingLastPathComponent().deletingLastPathComponent()
+let dictateScript = repo.appendingPathComponent("bin/dictate.sh")
+func dictateProcess(_ state: URL) -> Process {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/bash")
+    process.arguments = [dictateScript.path, "warmup"]
+    var env = ProcessInfo.processInfo.environment
+    env["DICTATE_STATE_DIR"] = state.path
+    env["WHISPER_MODEL"] = state.appendingPathComponent("missing-model.bin").path
+    env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
+    env["DICTATE_NOTIFY"] = "0"
+    process.environment = env
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    return process
+}
+func runDictate(_ state: URL) throws {
+    let process = dictateProcess(state)
+    try process.run()
+    process.waitUntilExit()
+    expect(process.terminationStatus == 0, "dictate.sh warmup завершён")
+}
+let dictateState = logDir.appendingPathComponent("dictate-state")
+try FileManager.default.createDirectory(at: dictateState, withIntermediateDirectories: true)
+let dictateLog = dictateState.appendingPathComponent("dictate.log")
+let dictateOld = dictateState.appendingPathComponent("dictate.log.1")
+let dictateLock = dictateState.appendingPathComponent("dictate.log.lock")
+let dictateSecondOld = dictateState.appendingPathComponent("dictate.log.2")
+
+try "old\n".write(to: dictateLog, atomically: true, encoding: .utf8)
+try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: dictateLog.path)
+try runDictate(dictateState)
+expect(entryMode(dictateLog) == 0o600 && entryMode(dictateLock) == 0o600,
+       "dictate.log и lock получают приватные права")
+expect(((try? String(contentsOf: dictateLog, encoding: .utf8)) ?? "").contains("warmup: модель не найдена"),
+       "dictate.sh пишет диагностическую строку")
+try? FileManager.default.removeItem(at: dictateLog)
+try? FileManager.default.removeItem(at: dictateOld)
+
+let dictateOversized = "old-start\n" + String(repeating: "z", count: 5 * 1024 * 1024 + 1024) + "\nold-end\n"
+try dictateOversized.write(to: dictateLog, atomically: true, encoding: .utf8)
+try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: dictateLog.path)
+let dictateOriginalSize = entrySize(dictateLog) ?? -1
+expect(entrySize(dictateLog) == dictateOriginalSize && !FileManager.default.fileExists(atPath: dictateOld.path),
+       "Существующий dictate.log не сокращается отдельной миграцией")
+try runDictate(dictateState)
+let dictateOldText = (try? String(contentsOf: dictateOld, encoding: .utf8)) ?? ""
+expect((entrySize(dictateLog) ?? .max) <= 5 * 1024 * 1024
+       && (entrySize(dictateOld) ?? .max) <= 5 * 1024 * 1024
+       && entryMode(dictateLog) == 0o600 && entryMode(dictateOld) == 0o600
+       && !FileManager.default.fileExists(atPath: dictateSecondOld.path),
+       "Переполнение dictate.log ротирует его в один предыдущий файл в пределах 5 МиБ")
+expect(dictateOldText.hasSuffix("old-end\n") && !dictateOldText.contains("old-start")
+       && ((try? String(contentsOf: dictateLog, encoding: .utf8)) ?? "").contains("warmup: модель не найдена"),
+       "Ротация dictate.log сокращает старый сверхлимитный файл и сохраняет новую строку")
+
+let parallelDictateState = logDir.appendingPathComponent("dictate-parallel")
+try FileManager.default.createDirectory(at: parallelDictateState, withIntermediateDirectories: true)
+let parallelProcesses = (0..<12).map { _ in dictateProcess(parallelDictateState) }
+for process in parallelProcesses { try process.run() }
+for process in parallelProcesses {
+    process.waitUntilExit()
+    expect(process.terminationStatus == 0, "Параллельный dictate.sh завершён")
+}
+let parallelDictateLog = parallelDictateState.appendingPathComponent("dictate.log")
+let parallelLines = ((try? String(contentsOf: parallelDictateLog, encoding: .utf8)) ?? "")
+    .split(separator: "\n")
+expect(parallelLines.count == 12 && parallelLines.allSatisfy { $0.contains("warmup: модель не найдена") }
+       && entryMode(parallelDictateLog) == 0o600,
+       "Параллельные bash-писатели не теряют строки dictate.log")
+
+let rotatingDictateState = logDir.appendingPathComponent("dictate-rotating")
+try FileManager.default.createDirectory(at: rotatingDictateState, withIntermediateDirectories: true)
+let rotatingDictateLog = rotatingDictateState.appendingPathComponent("dictate.log")
+let rotatingDictateOld = rotatingDictateState.appendingPathComponent("dictate.log.1")
+try String(repeating: "q", count: 5 * 1024 * 1024 + 500).write(to: rotatingDictateLog, atomically: true, encoding: .utf8)
+try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: rotatingDictateLog.path)
+let rotatingDictate = (0..<8).map { _ in dictateProcess(rotatingDictateState) }
+for process in rotatingDictate { try process.run() }
+for process in rotatingDictate {
+    process.waitUntilExit()
+    expect(process.terminationStatus == 0, "Параллельный dictate.sh с ротацией завершён")
+}
+let rotatingDictionaryLines = ((try? String(contentsOf: rotatingDictateLog, encoding: .utf8)) ?? "")
+    .split(separator: "\n")
+expect((entrySize(rotatingDictateLog) ?? .max) <= 5 * 1024 * 1024
+       && (entrySize(rotatingDictateOld) ?? .max) <= 5 * 1024 * 1024
+       && entryMode(rotatingDictateLog) == 0o600 && entryMode(rotatingDictateOld) == 0o600
+       && rotatingDictionaryLines.count == 8,
+       "Параллельная запись с ротацией сохраняет лимит, один предыдущий файл и права dictate.log")
+
+let raceDictateState = logDir.appendingPathComponent("dictate-open-race")
+try FileManager.default.createDirectory(at: raceDictateState, withIntermediateDirectories: true)
+let raceEnsure = (0..<6).map { _ -> Process in
+    let process = Process()
+    process.executableURL = Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])
+    var env = ProcessInfo.processInfo.environment
+    env["RUNVOICE_LOG_TEST_ENSURE"] = "1"
+    env["RUNVOICE_LOG_TEST_PATH"] = raceDictateState.appendingPathComponent("dictate.log").path
+    process.environment = env
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    return process
+}
+let raceWriters = (0..<6).map { _ in dictateProcess(raceDictateState) }
+for process in raceEnsure + raceWriters { try process.run() }
+for process in raceEnsure + raceWriters {
+    process.waitUntilExit()
+    expect(process.terminationStatus == 0, "Конкурентное открытие и запись лога завершены")
+}
+let raceLog = raceDictateState.appendingPathComponent("dictate.log")
+let raceLines = ((try? String(contentsOf: raceLog, encoding: .utf8)) ?? "").split(separator: "\n")
+expect(raceLines.count == 6 && raceLines.allSatisfy { $0.contains("warmup: модель не найдена") }
+       && entryMode(raceLog) == 0o600
+       && entryMode(raceDictateState.appendingPathComponent("dictate.log.lock")) == 0o600,
+       "Открытие лога из UI под той же блокировкой не теряет строки после ротации")
+
+let blockedDictateState = logDir.appendingPathComponent("dictate-blocked")
+try FileManager.default.createDirectory(at: blockedDictateState, withIntermediateDirectories: true)
+let blockedDictateLog = blockedDictateState.appendingPathComponent("dictate.log")
+let blockedDictateOld = blockedDictateState.appendingPathComponent("dictate.log.1")
+try Data(repeating: 0x71, count: 5 * 1024 * 1024).write(to: blockedDictateLog)
+try Data("old-dictate\n".utf8).write(to: blockedDictateOld)
+expect(chflags(blockedDictateOld.path, UInt32(UF_IMMUTABLE)) == 0, "Предыдущий dictate.log защищён от замены")
+try runDictate(blockedDictateState)
+expect(entrySize(blockedDictateLog) == 5 * 1024 * 1024
+       && (try? Data(contentsOf: blockedDictateOld)) == Data("old-dictate\n".utf8),
+       "Отказ переноса dictate.log пропускает строку и не превышает лимит")
+_ = chflags(blockedDictateOld.path, 0)
+
+print("OK: \(checks) проверок нативного аудиотракта, словаря, миграции и журналов")

@@ -303,8 +303,10 @@ final class LocalAPIService {
         if settings.apiImproveText && settings.dictationProvider == nil {
             finish(job, .failure(LocalAPIError(503, "Выберите профиль AI-правки диктовки или отключите правку API"))); return
         }
-        let apiKey: String? = settings.apiImproveText && settings.dictationProvider != nil
-            ? (Keychain.value(for: settings.dictationProvider!.keychainAccount) ?? "") : nil
+        let apiKey = Result<String?, Error> {
+            guard settings.apiImproveText, let provider = settings.dictationProvider else { return nil }
+            return try SettingsStore.readProviderKey(account: provider.keychainAccount) ?? ""
+        }
         status = engine.isReady && readyProfile == Self.profile(settings) ? "Распознаёт…" : "Прогревается…"
         prepare(settings) { [weak self, weak job] result in
             guard let self, let job, self.active === job else { return }
@@ -327,8 +329,12 @@ final class LocalAPIService {
                     case .failure: self.finish(job, .failure(LocalAPIError(503, "Ошибка выбранного движка распознавания API")))
                     case .success(let text):
                         guard settings.apiImproveText, !text.isEmpty else { self.finish(job, .success(text)); return }
+                        guard case .success(let key) = apiKey else {
+                            self.finish(job, .failure(LocalAPIError(502, "Не удалось прочитать ключ из Связки ключей.")))
+                            return
+                        }
                         self.status = "AI-правка…"
-                        job.cancelAI = self.correct(text, settings, apiKey) { [weak self, weak job] result in
+                        job.cancelAI = self.correct(text, settings, key) { [weak self, weak job] result in
                             DispatchQueue.main.async {
                                 guard let self, let job, self.active === job else { return }
                                 switch result {

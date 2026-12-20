@@ -104,11 +104,341 @@ private final class FilterFixture: APIAudioFiltering {
     func stop() { ready = false }
 }
 
+private func testProfileKeyTransactions() throws {
+    let first = AIProvider(id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
+                           name: "Первый", kind: .openai, model: "fixture", baseURL: "http://127.0.0.1:10101")
+    let second = AIProvider(id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!,
+                            name: "Второй", kind: .anthropic, model: "fixture", baseURL: "http://127.0.0.1:10102")
+    let unrelated = apiFixtureSettings().providers[0]
+    let original = SettingsStore.load()
+    defer {
+        Keychain.testFailure = nil
+#if RUNVOICE_TEST_BUILD
+        SettingsStore.testMarkerFailure = nil
+#endif
+        _ = chflags(SettingsStore.url.path, 0)
+        try? FileManager.default.removeItem(at: SettingsStore.keyWriteMarkerURL)
+        for profile in [first, second, unrelated] { Keychain.delete(account: profile.keychainAccount) }
+        try? SettingsStore.save(original)
+    }
+
+    var before = Settings()
+    before.providers = [first, second, unrelated]
+    try SettingsStore.save(before, profileKeys: [first.id: "test-first", second.id: "test-second", unrelated.id: "test-untouched"])
+    let beforeJSON = try Data(contentsOf: SettingsStore.url)
+    var proposed = before
+    proposed.language = "en"
+
+    func fails(_ state: Settings, _ keys: [UUID: String], with failure: SettingsStore.Failure) {
+        do {
+            try SettingsStore.save(state, profileKeys: keys)
+            expect(false, "Сбой сохранения должен возвращаться вызывающему")
+        } catch {
+            expect(error as? SettingsStore.Failure == failure, "Возвращается ожидаемый класс ошибки сохранения")
+        }
+    }
+
+    func expectOriginal() throws {
+        Keychain.testFailure = nil
+        let current = try Data(contentsOf: SettingsStore.url)
+        expect(current == beforeJSON &&
+               Keychain.value(for: first.keychainAccount) == "test-first" &&
+               Keychain.value(for: second.keychainAccount) == "test-second" &&
+               !FileManager.default.fileExists(atPath: SettingsStore.keyWriteMarkerURL.path),
+               "Откат сохраняет прежний JSON и ключи, маркер завершённой операции снят")
+    }
+
+    let bothEdits = [first.id: "test-new-first", second.id: "test-new-second"]
+    Keychain.testFailure = { operation, account in operation == .read && account == first.keychainAccount }
+    fails(proposed, bothEdits, with: .keychain)
+    try expectOriginal()
+
+    Keychain.testFailure = { operation, account in operation == .set && account == second.keychainAccount }
+    fails(proposed, bothEdits, with: .keychain)
+    try expectOriginal()
+
+    var alsoDeletesSecond = proposed
+    alsoDeletesSecond.providers.removeAll { $0.id == second.id }
+    Keychain.testFailure = { operation, account in operation == .delete && account == second.keychainAccount }
+    fails(alsoDeletesSecond, [first.id: "test-new-first"], with: .keychain)
+    try expectOriginal()
+
+    let newProfile = apiFixtureSettings().providers[0]
+    var alsoAddsThird = proposed
+    alsoAddsThird.providers.append(newProfile)
+    Keychain.testFailure = { operation, account in operation == .set && account == newProfile.keychainAccount }
+    fails(alsoAddsThird, [first.id: "test-new-first", newProfile.id: "test-new-third"], with: .keychain)
+    try expectOriginal()
+
+    expect(chflags(SettingsStore.url.path, UInt32(UF_IMMUTABLE)) == 0, "JSON можно прочитать, но нельзя атомарно заменить")
+    fails(proposed, bothEdits, with: .write)
+    expect(chflags(SettingsStore.url.path, 0) == 0, "Ограничение записи снято")
+    try expectOriginal()
+
+    var firstWrites = 0
+    Keychain.testFailure = { operation, account in
+        guard operation == .set else { return false }
+        if account == second.keychainAccount { return true }
+        if account == first.keychainAccount { firstWrites += 1; return firstWrites == 2 }
+        return false
+    }
+    fails(proposed, bothEdits, with: .inconsistent)
+    Keychain.testFailure = nil
+    let marker = try String(contentsOf: SettingsStore.keyWriteMarkerURL, encoding: .utf8)
+    let stillOriginal = try Data(contentsOf: SettingsStore.url)
+    expect(stillOriginal == beforeJSON && !marker.contains("test-"), "Неполный откат оставляет прежний JSON и маркер без секретов")
+    expect((try? SettingsStore.readProviderKey(account: first.keychainAccount)) == nil &&
+           (try? SettingsStore.readProviderKey(account: second.keychainAccount, explicit: "")) == nil &&
+           (try? SettingsStore.readProviderKey(account: unrelated.keychainAccount)) == "test-untouched",
+           "Постоянный маркер блокирует затронутые профили, включая явный ключ, но не остальные")
+
+    try SettingsStore.save(proposed, profileKeys: [first.id: "test-recovered"])
+    expect((try? SettingsStore.readProviderKey(account: first.keychainAccount)) == "test-recovered" &&
+           (try? SettingsStore.readProviderKey(account: second.keychainAccount, explicit: "")) == nil,
+           "Повторная запись разблокирует только явно восстановленный профиль")
+    try SettingsStore.save(proposed, profileKeys: [second.id: ""])
+    let anonymous = try SettingsStore.readProviderKey(account: second.keychainAccount)
+    expect(anonymous == nil && !FileManager.default.fileExists(atPath: SettingsStore.keyWriteMarkerURL.path),
+           "Явное сохранение без ключа снимает оставшуюся блокировку")
+}
+
+private func testFinalMarkerFailureRollback() throws {
+    let first = AIProvider(id: UUID(uuidString: "00000000-0000-0000-0000-000000000011")!,
+                           name: "Первый", kind: .openai, model: "fixture", baseURL: "http://127.0.0.1:10111")
+    let second = AIProvider(id: UUID(uuidString: "00000000-0000-0000-0000-000000000012")!,
+                            name: "Второй", kind: .anthropic, model: "fixture", baseURL: "http://127.0.0.1:10112")
+    let unrelated = apiFixtureSettings().providers[0]
+    let original = SettingsStore.load()
+    defer {
+        Keychain.testFailure = nil
+#if RUNVOICE_TEST_BUILD
+        SettingsStore.testMarkerFailure = nil
+#endif
+        _ = chflags(SettingsStore.url.path, 0)
+        try? FileManager.default.removeItem(at: SettingsStore.keyWriteMarkerURL)
+        for profile in [first, second, unrelated] { Keychain.delete(account: profile.keychainAccount) }
+        try? SettingsStore.save(original)
+    }
+    var before = Settings()
+    before.providers = [first, second, unrelated]
+    try SettingsStore.save(before, profileKeys: [first.id: "old-first", second.id: "old-second", unrelated.id: "old-unrelated"])
+    let beforeJSON = try Data(contentsOf: SettingsStore.url)
+    var proposed = before
+    proposed.language = "en"
+
+#if RUNVOICE_TEST_BUILD
+    var markerCalls = 0
+    SettingsStore.testMarkerFailure = { markerCalls += 1; return markerCalls == 2 }
+    do {
+        try SettingsStore.save(proposed, profileKeys: [first.id: "new-first", second.id: "new-second"])
+        expect(false, "Отказ финального снятия маркера должен вернуть ошибку")
+    } catch {
+        expect(error as? SettingsStore.Failure == .write, "Отказ снятия маркера имеет однозначный исход")
+    }
+    SettingsStore.testMarkerFailure = nil
+    let afterMarkerFailureJSON = try Data(contentsOf: SettingsStore.url)
+    expect(afterMarkerFailureJSON == beforeJSON
+           && Keychain.value(for: first.keychainAccount) == "old-first"
+           && Keychain.value(for: second.keychainAccount) == "old-second"
+           && Keychain.value(for: unrelated.keychainAccount) == "old-unrelated"
+           && !FileManager.default.fileExists(atPath: SettingsStore.keyWriteMarkerURL.path)
+           && SettingsStore.load() == before,
+           "При отказе финального маркера JSON и ключи возвращаются к прежним")
+#endif
+
+    var firstWrites = 0
+    Keychain.testFailure = { operation, account in
+        guard operation == .set else { return false }
+        if account == second.keychainAccount { return true }
+        if account == first.keychainAccount { firstWrites += 1; return firstWrites == 2 }
+        return false
+    }
+    do {
+        try SettingsStore.save(proposed, profileKeys: [first.id: "new-first", second.id: "new-second"])
+        expect(false, "Сбой отката должен вернуть inconsistent")
+    } catch {
+        expect(error as? SettingsStore.Failure == .inconsistent, "Неудачный откат сообщает inconsistent")
+    }
+    Keychain.testFailure = nil
+    let blockedJSON = try Data(contentsOf: SettingsStore.url)
+    let blockedMarker = try Data(contentsOf: SettingsStore.keyWriteMarkerURL)
+    let blockedFirst = Keychain.value(for: first.keychainAccount)
+    let blockedSecond = Keychain.value(for: second.keychainAccount)
+    expect((try? SettingsStore.readProviderKey(account: first.keychainAccount, explicit: "")) == nil
+           && (try? SettingsStore.readProviderKey(account: second.keychainAccount, explicit: "")) == nil,
+           "Маркер блокирует оба затронутых профиля до восстановления")
+
+#if RUNVOICE_TEST_BUILD
+    var rewriteCalls = 0
+    SettingsStore.testMarkerFailure = { rewriteCalls += 1; return rewriteCalls == 2 }
+    do {
+        try SettingsStore.save(proposed, profileKeys: [first.id: "recovered-first"])
+        expect(false, "Отказ перезаписи маркера должен вернуть ошибку")
+    } catch {
+        expect(error as? SettingsStore.Failure == .write, "Отказ перезаписи маркера на восстановлении имеет однозначный исход")
+    }
+    SettingsStore.testMarkerFailure = nil
+    let afterRewriteJSON = try Data(contentsOf: SettingsStore.url)
+    let afterRewriteMarker = try Data(contentsOf: SettingsStore.keyWriteMarkerURL)
+    expect(afterRewriteJSON == blockedJSON && afterRewriteMarker == blockedMarker
+           && Keychain.value(for: first.keychainAccount) == blockedFirst
+           && Keychain.value(for: second.keychainAccount) == blockedSecond,
+           "Отказ перезаписи маркера откатывает JSON, ключ и сохраняет прежний маркер")
+#endif
+
+    try SettingsStore.save(proposed, profileKeys: [first.id: "recovered-first"])
+    expect((try? SettingsStore.readProviderKey(account: first.keychainAccount)) == "recovered-first"
+           && (try? SettingsStore.readProviderKey(account: second.keychainAccount, explicit: "")) == nil,
+           "Повтор после отказа маркера разблокирует только восстановленный профиль")
+    try SettingsStore.save(proposed, profileKeys: [second.id: ""])
+    expect(!FileManager.default.fileExists(atPath: SettingsStore.keyWriteMarkerURL.path),
+           "Явное сохранение второго профиля снимает оставшуюся блокировку")
+
+    // Частичный откат при отказе финального маркера: маркер блокирует
+    // затронутый профиль, даже если JSON уже восстановлен, а ключ — нет.
+    try SettingsStore.save(before, profileKeys: [first.id: "old-first", second.id: "old-second",
+                                                 unrelated.id: "old-unrelated"])
+    let cleanupJSON = try Data(contentsOf: SettingsStore.url)
+    var finalMarkerCalls = 0
+    var firstSets = 0
+    SettingsStore.testMarkerFailure = { finalMarkerCalls += 1; return finalMarkerCalls == 2 }
+    Keychain.testFailure = { operation, account in
+        guard operation == .set, account == first.keychainAccount else { return false }
+        firstSets += 1
+        return firstSets >= 2
+    }
+    do {
+        try SettingsStore.save(proposed, profileKeys: [first.id: "new-first"])
+        expect(false, "Отказ маркера и обратной записи ключа должен вернуть inconsistent")
+    } catch {
+        expect(error as? SettingsStore.Failure == .inconsistent, "Частичный откат сообщает inconsistent")
+    }
+    SettingsStore.testMarkerFailure = nil
+    Keychain.testFailure = nil
+    let partialRollbackJSON = try Data(contentsOf: SettingsStore.url)
+    expect(FileManager.default.fileExists(atPath: SettingsStore.keyWriteMarkerURL.path)
+           && partialRollbackJSON == cleanupJSON,
+           "При частичном отказе JSON восстановлен, а маркер не снят")
+    var firstBlocked = false
+    do { _ = try SettingsStore.readProviderKey(account: first.keychainAccount, explicit: "") }
+    catch Keychain.ReadError.blockedProfile { firstBlocked = true }
+    catch {}
+    expect(firstBlocked && (try? SettingsStore.readProviderKey(account: unrelated.keychainAccount)) == "old-unrelated",
+           "Затронутый профиль остаётся заблокированным, незатронутый доступен")
+    _ = SettingsStore.load()
+    expect(Keychain.value(for: first.keychainAccount) == "new-first",
+           "После перезагрузки заблокированный ключ не подменяется старым")
+    try SettingsStore.save(before, profileKeys: [first.id: "old-first", second.id: "old-second",
+                                                 unrelated.id: "old-unrelated"])
+    expect(!FileManager.default.fileExists(atPath: SettingsStore.keyWriteMarkerURL.path),
+           "Явное повторное сохранение снимает блокировку после частичного отката")
+}
+
+private func testLegacyKeyMigration() throws {
+    let url = SettingsStore.url
+    let direct = Keychain.directAPIKeyAccount
+    let legacy = Data(#"{"baseURL":"http://127.0.0.1:10103","model":"legacy-fixture","language":"en"}"#.utf8)
+    var destinations: Set<String> = []
+    defer {
+        Keychain.testFailure = nil
+        _ = chflags(url.path, 0)
+        try? FileManager.default.removeItem(at: SettingsStore.keyWriteMarkerURL)
+        try? FileManager.default.removeItem(at: url)
+        Keychain.delete(account: direct)
+        for account in destinations { Keychain.delete(account: account) }
+    }
+
+    func expectOriginal(_ message: String) throws {
+        let current = try Data(contentsOf: url)
+        expect(current == legacy && Keychain.value(for: direct) == "test-legacy", message)
+    }
+
+    try legacy.write(to: url)
+    Keychain.set("test-legacy", for: direct)
+    Keychain.testFailure = { operation, account in operation == .read && account == direct }
+    let pending = SettingsStore.load()
+    let target = pending.providers[0]
+    destinations.insert(target.keychainAccount)
+    expect(SettingsStore.lastMigrationFailure == .migration &&
+           (try? SettingsStore.readProviderKey(account: target.keychainAccount, explicit: "")) == nil,
+           "Пока старый ключ не прочитан, профиль недоступен даже для запроса без авторизации")
+    Keychain.testFailure = nil
+    try expectOriginal("Сбой чтения старого ключа не публикует мигрированный JSON")
+
+    Keychain.set("test-existing", for: target.keychainAccount)
+    Keychain.testFailure = { operation, account in operation == .read && account == target.keychainAccount }
+    expect(SettingsStore.load().providers.first?.id == target.id, "Повтор использует ту же цель миграции")
+    Keychain.testFailure = nil
+    try expectOriginal("Сбой чтения цели не публикует мигрированный JSON")
+    expect(Keychain.value(for: target.keychainAccount) == "test-existing", "Ошибка чтения цели не перезаписывает существующий ключ")
+    let alreadySet = SettingsStore.load()
+    let preservedKey = try SettingsStore.readProviderKey(account: alreadySet.providers[0].keychainAccount)
+    expect(preservedKey == "test-existing" && Keychain.value(for: direct) == "test-legacy",
+           "Успешная миграция сохраняет имеющийся ключ цели и прежний аккаунт")
+
+    try legacy.write(to: url, options: .atomic)
+    Keychain.testFailure = { operation, _ in operation == .set }
+    let copyTarget = SettingsStore.load().providers[0]
+    destinations.insert(copyTarget.keychainAccount)
+    Keychain.testFailure = nil
+    try expectOriginal("Ошибка копирования ключа оставляет старые настройки")
+    expect(Keychain.value(for: copyTarget.keychainAccount) == nil, "При ошибке не остаётся нового ключа")
+
+    expect(chflags(url.path, UInt32(UF_IMMUTABLE)) == 0, "Старый файл можно читать, но нельзя заменить")
+    _ = SettingsStore.load()
+    try expectOriginal("При отказе публикации JSON миграция сохраняет прежний файл")
+    expect(Keychain.value(for: copyTarget.keychainAccount) == nil, "Неуспешная запись JSON откатывает копирование")
+
+    Keychain.testFailure = { operation, account in operation == .delete && account == copyTarget.keychainAccount }
+    _ = SettingsStore.load()
+    Keychain.testFailure = nil
+    expect(SettingsStore.lastMigrationFailure == .inconsistent, "Сбой отката миграции фиксируется отдельно")
+    expect(chflags(url.path, 0) == 0, "Файл снова можно заменить")
+    let blocked = SettingsStore.load()
+    expect(blocked.providers[0].id == copyTarget.id &&
+           (try? SettingsStore.readProviderKey(account: copyTarget.keychainAccount, explicit: "")) == nil,
+           "Повтор не создаёт профиль в обход сохранённой блокировки миграции")
+    try expectOriginal("Неоднозначная миграция ждёт явного восстановления")
+    try SettingsStore.save(blocked, profileKeys: [copyTarget.id: "test-restored"])
+    let restoredKey = try SettingsStore.readProviderKey(account: copyTarget.keychainAccount)
+    expect(restoredKey == "test-restored" && SettingsStore.lastMigrationFailure == nil,
+           "Явное сохранение ключа завершает прерванную миграцию")
+
+    try legacy.write(to: url, options: .atomic)
+    let migrated = SettingsStore.load()
+    let migratedAccount = migrated.providers[0].keychainAccount
+    destinations.insert(migratedAccount)
+    let migratedKey = try SettingsStore.readProviderKey(account: migratedAccount)
+    expect(migratedKey == "test-legacy" && Keychain.value(for: direct) == "test-legacy" &&
+           SettingsStore.load() == migrated, "Штатное копирование сохраняет старый аккаунт и не повторяется")
+}
+
 @main struct Tests {
     static func main() throws {
         let defaults = try JSONDecoder().decode(Settings.self, from: Data("{\"providers\":[]}".utf8))
         expect(!defaults.apiEnabled && !defaults.apiImproveText && defaults.apiPort == 8790, "Совместимые настройки API по умолчанию")
         expect(defaults.apiRecognitionModel == .application, "Старые настройки наследуют модель приложения")
+        try testProfileKeyTransactions()
+        try testFinalMarkerFailureRollback()
+
+        try testLegacyKeyMigration()
+
+        let damaged = Data("{\"providers\":[],".utf8)
+        try damaged.write(to: SettingsStore.url)
+        _ = SettingsStore.load()
+        expect(SettingsStore.isUnreadable, "Повреждённые настройки отличаются от отсутствующего файла")
+        do {
+            try SettingsStore.save(Settings())
+            expect(false, "Сохранение должно сообщить об ошибке чтения")
+        } catch {
+            expect(error as? SettingsStore.Failure == .unreadable, "Сохранение сообщает об ошибке чтения")
+        }
+        let afterAttempt = try Data(contentsOf: SettingsStore.url)
+        expect(afterAttempt == damaged, "Нечитаемый файл настроек нельзя перезаписать значениями по умолчанию")
+        try FileManager.default.removeItem(at: SettingsStore.url)
+        expect(!SettingsStore.isUnreadable, "При отсутствующем файле доступны настройки по умолчанию")
+        try SettingsStore.update { $0.apiPort = 9011 }
+        expect(SettingsStore.load().apiPort == 9011, "Отсутствующий файл создаётся при успешном сохранении")
 
         // Миграция: профили OpenCode удаляются вместе с ключами Keychain.
         let removedID = UUID()
@@ -123,9 +453,29 @@ private final class FilterFixture: APIAudioFiltering {
             "dictationProviderID": removedID.uuidString,
             "improveProviderID": keptID.uuidString
         ]
-        try JSONSerialization.data(withJSONObject: legacyJSON).write(to: SettingsStore.url)
         Keychain.set("removed-secret", for: AIProvider.keychainAccount(for: removedID))
         Keychain.set("kept-secret", for: AIProvider.keychainAccount(for: keptID))
+        var damagedLegacy = legacyJSON
+        damagedLegacy["language"] = 42
+        let legacyBytes = try JSONSerialization.data(withJSONObject: damagedLegacy)
+        try legacyBytes.write(to: SettingsStore.url)
+        _ = SettingsStore.load()
+        let legacyAfterLoad = try Data(contentsOf: SettingsStore.url)
+        expect(legacyAfterLoad == legacyBytes &&
+               Keychain.value(for: AIProvider.keychainAccount(for: removedID)) == "removed-secret",
+               "Нечитаемый прежний JSON не запускает миграцию и не удаляет ключ")
+        let oldProviders = try JSONSerialization.data(withJSONObject: legacyJSON)
+        try oldProviders.write(to: SettingsStore.url)
+        Keychain.testFailure = { operation, account in
+            operation == .delete && account == AIProvider.keychainAccount(for: removedID)
+        }
+        _ = SettingsStore.load()
+        Keychain.testFailure = nil
+        let oldProvidersAfterFailure = try Data(contentsOf: SettingsStore.url)
+        expect(oldProvidersAfterFailure == oldProviders &&
+               Keychain.value(for: AIProvider.keychainAccount(for: removedID)) == "removed-secret" &&
+               Keychain.value(for: AIProvider.keychainAccount(for: keptID)) == "kept-secret",
+               "Сбой удаления старого профиля сохраняет JSON и ключи обоих профилей")
         let migrated = SettingsStore.load()
         expect(migrated.providers.count == 1 && migrated.providers.first?.id == keptID,
                "Профиль OpenCode удалён, профиль API сохранён")
@@ -316,6 +666,12 @@ private final class FilterFixture: APIAudioFiltering {
         expect(first?.hasPrefix("raw:whisper:ru:") == true, "Текущий запрос сохраняет исходный профиль")
         expect(next.1["text"] as? String == "AI:raw:fluidaudio:en:Runvoice" && aiCalls == 1, "Следующий запрос использует новый движок, язык, словарь и флаг AI")
         expect(settings.dictationProviderID != nil, "API не изменяет настройку AI обычной диктовки")
+        Keychain.testFailure = { operation, _ in operation == .read }
+        let failedAIKey = fetch(request(apiPort))
+        let silentWithFailedAIKey = fetch(request(apiPort, data: body(pcm: Data(count: 32000))))
+        Keychain.testFailure = nil
+        expect(failedAIKey.0 == 502 && aiCalls == 1 && silentWithFailedAIKey.0 == 200,
+               "Ошибка Keychain не запускает AI-правку API и не ломает проверку на тишине")
         settings.apiImproveText = false
 
         backend.delay = 1
@@ -441,19 +797,26 @@ private final class FilterFixture: APIAudioFiltering {
         var aiListening = false
         var holdAI = false
         var aiStatus = 200
+        var validAIReply = false
         var aiDisconnected = false
         var aiReceived = false
         aiServer.onState = { state in aiListening = state == "listening" }
         aiServer.onRequest = { _, reply in
             DispatchQueue.main.async {
                 aiReceived = true
-                if !holdAI { reply(aiStatus, ["private": "PRIVATE_API_ERROR_BODY"]) }
+                if !holdAI {
+                    if validAIReply {
+                        reply(aiStatus, ["choices": [["message": ["content": "PRIVATE_AI_RESULT"]]]])
+                    } else {
+                        reply(aiStatus, ["private": "PRIVATE_API_ERROR_BODY"])
+                    }
+                }
             }
             return { DispatchQueue.main.async { aiDisconnected = true } }
         }
         try aiServer.start(port: UInt16(aiPort))
         wait("Тестовый AI endpoint запущен") { aiListening }
-        let provider = AIProvider(name: "API fixture", kind: .openai, model: "fixture", baseURL: "http://127.0.0.1:\(aiPort)/v1")
+        let provider = AIProvider(name: "PRIVATE_PROFILE_NAME", kind: .openai, model: "PRIVATE_MODEL_NAME", baseURL: "http://127.0.0.1:\(aiPort)/v1")
         var aiResult: Result<String, Error>?
         AIClient.generate(provider: provider, system: "PRIVATE_API_PROMPT", text: "PRIVATE_API_TRANSCRIPT",
                           apiKey: "fixture-only", logDetails: true) { aiResult = $0 }
@@ -463,9 +826,29 @@ private final class FilterFixture: APIAudioFiltering {
         }
         let log = (try? String(contentsOf: Log.url, encoding: .utf8)) ?? ""
         expect(log.contains("class=bad-response"), "Журнал содержит класс ошибки AI")
-        expect(!log.contains("PRIVATE_API_ERROR_BODY") && !log.contains("PRIVATE_API_PROMPT")
-               && !log.contains("PRIVATE_API_TRANSCRIPT"),
-               "Тело ответа и текст запроса не попадают в журнал")
+        expect(!["PRIVATE_API_ERROR_BODY", "PRIVATE_API_PROMPT", "PRIVATE_API_TRANSCRIPT",
+                  "PRIVATE_PROFILE_NAME", "PRIVATE_MODEL_NAME", "fixture-only"].contains { log.contains($0) },
+               "В журнал не попадают тело ответа, данные запроса и название профиля")
+        validAIReply = true
+        var success: String?
+        AIClient.generate(provider: provider, system: "PRIVATE_API_PROMPT", text: "PRIVATE_API_TRANSCRIPT",
+                          apiKey: "fixture-only", logDetails: true) { success = try? $0.get() }
+        wait("Успешная AI-правка завершена") { success != nil }
+        let successLog = try String(contentsOf: Log.url, encoding: .utf8)
+        expect(success == "PRIVATE_AI_RESULT" && !successLog.contains("PRIVATE_AI_RESULT") &&
+               successLog.contains("ai: kind=openai elapsed="),
+               "Результат остаётся у вызывающего кода, журнал содержит только метрики")
+        validAIReply = false
+        aiReceived = false
+        Keychain.testFailure = { operation, account in operation == .read && account == provider.keychainAccount }
+        var noKeyError: String?
+        AIClient.generate(provider: provider, system: "fixture", text: "fixture", logDetails: false) {
+            if case .failure(let error) = $0 { noKeyError = error.localizedDescription }
+        }
+        wait("Ошибка получения ключа разобрана") { noKeyError != nil }
+        Keychain.testFailure = nil
+        expect(noKeyError == "Не удалось прочитать ключ из Связки ключей." && !aiReceived,
+               "Ошибка чтения ключа не отправляет HTTP-запрос без авторизации")
 
         let expectedErrors: [(Int, String)] = [
             (401, "Ключ отклонён: проверьте API-ключ профиля."),

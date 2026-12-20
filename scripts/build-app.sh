@@ -75,6 +75,10 @@ build_variant() {
   local label="$2"
   local title="$3"
   local app="$DIST/Runvoice-$label.app"
+  local test_version=""
+  if [ "$MODE" = "test" ]; then
+    test_version="$(bash "$REPO/scripts/test-version.sh")"
+  fi
 
   echo "==> $title"
   rm -rf "$app"
@@ -97,6 +101,8 @@ build_variant() {
     /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier ai.opencode.runvoice.test" "$app/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c "Set :CFBundleName Runvoice Test" "$app/Contents/Info.plist"
     /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Runvoice Test" "$app/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c "Delete :RVTestVersion" "$app/Contents/Info.plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy -c "Add :RVTestVersion string $test_version" "$app/Contents/Info.plist"
   fi
   /usr/libexec/PlistBuddy -c "Set :SUFeedURL https://github.com/A11oW/runvoice/releases/latest/download/appcast-$label.xml" "$app/Contents/Info.plist"
   mkdir -p "$app/Contents/Frameworks"

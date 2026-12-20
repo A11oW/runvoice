@@ -2,6 +2,7 @@ import Foundation
 import FluidAudio
 import AVFoundation
 import CoreML
+import Darwin
 
 /// Отдельный процесс держит Core ML-модель в памяти. Протокол — JSON lines,
 /// префикс отделяет сообщения Runvoice от диагностического stdout библиотеки.
@@ -23,6 +24,7 @@ struct Command: Decodable {
     let vocabulary: [String]?
     let request: String?
     let path: String?
+    let lock: String?
 
     var samples: [Float]? {
         guard let pcm, pcm.utf8.count <= 430_000, let data = Data(base64Encoded: pcm),
@@ -212,6 +214,20 @@ struct RunvoiceASR {
                     Wire.emit(["event": "preview", "id": command.id, "request": request, "text": result.text])
                 case "transcribe":
                     guard let path = command.path, path.hasSuffix(".wav") else { throw CocoaError(.fileReadInvalidFileName) }
+                    var lockFD: Int32 = -1
+                    if let lockPath = command.lock {
+                        lockFD = open(lockPath, O_RDWR | O_NOFOLLOW)
+                        guard lockFD >= 0, flock(lockFD, LOCK_EX) == 0 else {
+                            if lockFD >= 0 { close(lockFD) }
+                            throw CocoaError(.fileReadNoPermission)
+                        }
+                    }
+                    defer {
+                        if lockFD >= 0 {
+                            flock(lockFD, LOCK_UN)
+                            close(lockFD)
+                        }
+                    }
                     var state = try TdtDecoderState()
                     let result = try await manager.transcribe(URL(fileURLWithPath: path), decoderState: &state, language: language)
                     Wire.emit(["event": "final", "id": command.id, "text": result.text])

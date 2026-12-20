@@ -54,9 +54,8 @@ enum SelectionService {
             var pid: pid_t = 0
             AXUIElementGetPid(element, &pid)
             let range = selectedRange(element)
-            let role = stringAttribute(element, kAXRoleAttribute as String) ?? "?"
             let selected = stringAttribute(element, kAXSelectedTextAttribute as String)
-            Log.write("selection: pid=\(pid) role=\(role) selected=\(selected?.count ?? -1) range=\(String(describing: range))")
+            Log.write("selection: pid=\(pid) selected=\(selected?.count ?? -1) range=\(String(describing: range))")
 
             if let text = selected, !text.isEmpty {
                 return .success(Context(text: text, pid: pid, element: element,
@@ -84,7 +83,7 @@ enum SelectionService {
             Log.write("selection: нет frontmost application")
             return .failure(CaptureError.noSelection)
         }
-        Log.write("selection: fallback front=\(front.localizedName ?? "?") pid=\(front.processIdentifier)")
+        Log.write("selection: fallback pid=\(front.processIdentifier)")
         guard let text = copySelectionViaClipboard(), !text.isEmpty else {
             Log.write("selection: fallback-копирование не дало текста")
             return .failure(CaptureError.noSelection)
@@ -142,8 +141,7 @@ enum SelectionService {
                                                   kAXFocusedUIElementAttribute as CFString,
                                                   &value)
         guard error == .success, let value else {
-            let front = NSWorkspace.shared.frontmostApplication
-            Log.write("selection: focused error=\(error.rawValue) front=\(front?.localizedName ?? "?")")
+            Log.write("selection: focused error=\(error.rawValue)")
             return nil
         }
         return (value as! AXUIElement)

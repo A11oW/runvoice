@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private var lastStateKey = ""
     private var lastState: DictationState?
+    private var lastStatusSessionID: UUID?
     private var liveTranscript = ""
     private var liveStartedAt = Date()
     private var closeAt: Date?
@@ -37,9 +38,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private var isFinishingDictation: Bool {
         if pendingHistoryWrites > 0 { return true }
-        guard let raw = try? String(contentsOf: Paths.status, encoding: .utf8),
-              let state = DictationState(raw: raw), case .done = state else { return false }
-        return state != lastState
+        guard let status = DictationStatusFile.readStatus(
+            at: Paths.guiStatus, currentSessionID: dictation.statusSessionID,
+            lastState: lastState, lastSessionID: lastStatusSessionID),
+              case .done = status.state, status.isDeliverable(to: dictation.statusSessionID) else { return false }
+        return status.state != lastState
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -47,12 +50,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Снимки не включают микрофон/хоткеи и не сбрасывают статус живой диктовки.
         if startSnapshotMode() { return }
         if MicrophoneDiagnostics.startIfRequested() { return }
-        Log.write("launch status=\(Paths.status.path) screens=\(NSScreen.screens.count)")
+        let cleanedSessions = Paths.cleanupAbandonedSessions()
+        if cleanedSessions > 0 { Log.write("sessions cleanup removed=\(cleanedSessions)") }
+        Log.write("launch screens=\(NSScreen.screens.count)")
         let saved = SettingsStore.load()
         WhisperModelStore.cleanupPartialDownloads()
         HistoryStore.shared.load()
-        HistoryStore.shared.prune(maxItems: saved.historyMaxItems, maxDays: saved.historyMaxDays)
-        Log.write("settings fix=\(saved.promptFix.count) improve=\(saved.promptImprove.count) improveEnabled=\(saved.improveEnabled) providers=\(saved.providers.count) dictation=\(saved.dictationProvider?.displayTitle ?? "none") improveProfile=\(saved.improveProvider?.displayTitle ?? "none")")
+        HistoryStore.shared.prune()
+        Log.write("settings fix=\(saved.promptFix.count) improve=\(saved.promptImprove.count) improveEnabled=\(saved.improveEnabled) providers=\(saved.providers.count)")
         Log.write("accessibility=\(AXIsProcessTrusted())")
         Log.write("deps " + Dependency.allCases.map { "\($0.title)=\($0.isOK() ? "ok" : "missing")" }.joined(separator: ", "))
         setupStatusItem()
@@ -104,6 +109,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         dictation.onSpectrum = { [weak self] levels in
             self?.hud.setSpectrum(levels)
         }
+        dictation.onResultReady = { [weak self] in
+            self?.deliverReadyResult()
+        }
         requestPermissions()
 
         if !AXIsProcessTrusted() {
@@ -112,10 +120,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
 
-        // сбросить возможный «зависший» статус от прошлого запуска
-        try? "idle".write(to: Paths.status, atomically: true, encoding: .utf8)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600],
-                                               ofItemAtPath: Paths.status.path)
+        // сбросить возможный «зависший» статус от прошлого запуска, не трогая
+        // статус другой активной GUI-сессии; сброс идёт под общей блокировкой
+        DictationStatusFile.resetAtLaunch(at: Paths.guiStatus)
 
         let t = Timer(timeInterval: 0.06, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
@@ -454,6 +461,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                         application: HUDApplication(name: "Visual Studio Code",
                                         bundleURL: NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.microsoft.VSCode"))), nil, 0),
             ("done-copied", HUDContent.completed(text: "Итоговый текст доступен в буфере", application: nil, pasted: false), nil, 0),
+            ("done-without-ai", HUDContent.completedWithoutAI(pasted: true), nil, 0),
+            ("done-without-ai-copied", HUDContent.completedWithoutAI(pasted: false), nil, 0),
             ("info", HUDContent(text: "Запись не идёт", busy: false, icon: "info.circle",
                                 hudIcon: "info.circle.fill",
                                 accent: .info, autoHideAfter: nil), nil, 0),
@@ -607,9 +616,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openLog() {
-        if !FileManager.default.fileExists(atPath: Paths.log.path) {
-            FileManager.default.createFile(atPath: Paths.log.path, contents: Data())
-        }
+        Log.ensureFile(at: Paths.log)
         NSWorkspace.shared.open(Paths.log)
     }
 
@@ -627,6 +634,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         if !dictation.isBusy {
+            guard !isFinishingDictation else { return }
             // Быстрый запуск может пройти preparing между двумя tick().
             // Очищаем текст новой сессии до первого recording, не при resume.
             liveTranscript = ""
@@ -706,7 +714,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Log.write("improve: capture \(context.source == .accessibility ? "ax" : "clipboard"), \(context.text.count) символов")
 
             let prompt = settings.promptImprove.isEmpty ? DefaultPrompts.improve : settings.promptImprove
-            Log.write("improve: provider=\(provider.displayTitle) type=\(provider.kind.rawValue) model=\(provider.model)")
+            Log.write("improve: kind=\(provider.kind.rawValue)")
             AIClient.generate(provider: provider, system: prompt, text: context.text) { [weak self] result in
                 guard let self, self.improveToken == token else { return }
 
@@ -731,7 +739,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.improveToken = nil
                     self.showImproveHUD(error.localizedDescription, icon: "exclamationmark.triangle.fill",
                                         accent: .warning, duration: 5)
-                    Log.write("improve: ошибка \(error.localizedDescription)")
                 }
             }
 
@@ -755,7 +762,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hud.present(content)
         setIcon(StatusItemSymbol.idle)
         closeAt = duration > 0 ? Date().addingTimeInterval(duration) : nil
-        Log.write("improve: hud \(text)")
     }
 
     private func showMissingModel(path: String?) {
@@ -818,10 +824,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return HUDApplication(name: name, bundleURL: application.bundleURL)
     }
 
+    private func clearDeliveredStatus(sessionID: UUID?) {
+        DictationStatusFile.clearSessionText(at: Paths.guiStatus, sessionID: sessionID)
+        lastState = .done(message: "")
+        lastStateKey = "done"
+        lastStatusSessionID = nil
+        liveTranscript = ""
+    }
+
     private func completeDictation(fallbackText: String) -> HUDContent? {
-        let result = HistoryStore.consumeLastResult()
-        let text = result?.fixed ?? fallbackText
-        guard !text.isEmpty else { return nil }
+        let deliveredSessionID = dictation.statusSessionID
+        let resultURL = dictation.resultFileURL
+        let result = resultURL.flatMap { DictationResultFile.read($0) }
+        let text = DictationResultFile.resolvedText(result: result, fallback: fallbackText)
+        guard !text.isEmpty else {
+            if let resultURL { DictationResultFile.remove(resultURL) }
+            dictation.deliveryDidComplete()
+            clearDeliveredStatus(sessionID: deliveredSessionID)
+            return nil
+        }
         var application: HUDApplication?
         let sent = dictationPasteboard.deliver(text, restoreClipboard: SettingsStore.load().restoreClipboard) {
             // До CGEvent сохраняем только метаданные. Иконка и подсчёт слов — после
@@ -842,7 +863,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                         model: result.model, date: date)
             }
         }
+        if let resultURL { DictationResultFile.remove(resultURL) }
+        dictation.deliveryDidComplete()
+        clearDeliveredStatus(sessionID: deliveredSessionID)
+        if dictation.finishedWithoutAI { return .completedWithoutAI(pasted: sent) }
         return .completed(text: text, application: application, pasted: sent)
+    }
+
+    private func deliverReadyResult() {
+        guard dictation.hasPendingResult,
+              let content = completeDictation(fallbackText: "") else { return }
+        setIcon(DictationState.done(message: "").statusItemSymbol)
+        hud.present(content)
+        if let delay = content.autoHideAfter {
+            closeAt = Date().addingTimeInterval(delay)
+        }
+        Log.write("state=done")
     }
 
     private func hideHUD() {
@@ -865,15 +901,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         if let closeAt, Date() >= closeAt { hideHUD(); return }
-        guard let raw = try? String(contentsOf: Paths.status, encoding: .utf8) else { return }
-        guard let state = DictationState(raw: raw) else { return }
-        guard state != lastState else { return }
+        guard let status = DictationStatusFile.readStatus(
+            at: Paths.guiStatus, currentSessionID: dictation.statusSessionID,
+            lastState: lastState, lastSessionID: lastStatusSessionID) else { return }
 
-        lastState = state
-        lastStateKey = state.key
+        lastState = status.state
+        lastStatusSessionID = status.sessionID
+        lastStateKey = status.state.key
         closeAt = nil
-        Log.write("state=\(state.key) msg=\(state.message)")
-        apply(state)
+        Log.write("state=\(status.state.key)")
+        apply(status.state)
     }
 
     private func apply(_ state: DictationState) {

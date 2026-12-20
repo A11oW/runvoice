@@ -5,7 +5,7 @@ enum MicTester {
     private static var active: NativeAudioRecorder?
     static var isBusy: Bool { active != nil }
     static func test(micName: String, deviceUID: String = "", completion: @escaping (Result<String, Error>) -> Void) {
-        let state = (try? String(contentsOf: Paths.status, encoding: .utf8)).flatMap(DictationState.init(raw:))
+        let state = (try? String(contentsOf: Paths.guiStatus, encoding: .utf8)).flatMap(DictationState.init(raw:))
         guard !UpdateCoordinator.shared.isInstalling, active == nil, !["preparing", "recording", "paused", "transcribing", "fixing"].contains(state?.key ?? "") else {
             completion(.failure(TestError.busy)); return
         }

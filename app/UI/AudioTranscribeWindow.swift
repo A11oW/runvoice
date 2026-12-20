@@ -146,6 +146,7 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         refreshBadges()
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        SettingsFileAlert.showLoadFailureIfNeeded(on: window)
     }
 
     /// Обновляет бейджи после сохранения настроек.
@@ -694,11 +695,22 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         syncPresetSelection()
     }
 
+    private var promptErrorColor: NSColor {
+        let isDark = (window?.effectiveAppearance ?? NSApp.effectiveAppearance)
+            .bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        return isDark
+            ? NSColor(srgbRed: 255 / 255.0, green: 149 / 255.0, blue: 140 / 255.0, alpha: 1)
+            : NSColor(srgbRed: 163 / 255.0, green: 33 / 255.0, blue: 32 / 255.0, alpha: 1)
+    }
+
     @objc private func savePrompt() {
         guard !isBusy, promptView.string.count <= promptLimit else { return }
-        var settings = SettingsStore.load()
-        settings.promptSummary = promptView.string
-        SettingsStore.save(settings)
+        do { try SettingsStore.update { $0.promptSummary = promptView.string } }
+        catch {
+            setStatus("Не удалось сохранить промпт саммари", color: promptErrorColor)
+            SettingsFileAlert.showLoadFailureIfNeeded(on: window)
+            return
+        }
         setStatus("Промпт саммари сохранён в настройках", color: .secondaryLabelColor)
         Log.write("summary: prompt saved chars=\(promptView.string.count)")
         updateSummaryButton()
@@ -787,7 +799,7 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         isSummarizing = true
         setBusy(true)
         startElapsed(prefix: "Делаю саммари…")
-        Log.write("summary: запуск chars=\(transcriptText.count) promptChars=\(prompt.count) provider=\(provider.displayTitle)")
+        Log.write("summary: запуск chars=\(transcriptText.count) promptChars=\(prompt.count) kind=\(provider.kind.rawValue)")
 
         SummaryService.summarize(
             text: transcriptText,
@@ -930,7 +942,7 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
                                                        ofItemAtPath: url.path)
                 self.clearFailure()
                 self.setStatus("Сохранено: \(url.lastPathComponent)", color: .secondaryLabelColor)
-                Log.write("import: сохранено \(url.lastPathComponent), chars=\(self.textView.string.count)")
+                Log.write("import: сохранено, chars=\(self.textView.string.count)")
             } catch {
                 self.showFailure("Не удалось сохранить: \(error.localizedDescription)", operation: nil)
             }
@@ -1108,7 +1120,7 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
         retryButton.isHidden = operation == nil
         logButton.isHidden = false
         let prefix = operation == .summary ? "summary" : "import"
-        Log.write("\(prefix): ошибка \(message)")
+        Log.write("\(prefix): ошибка")
     }
 
     private func clearFailure() {
@@ -1133,9 +1145,7 @@ final class AudioTranscribeWindow: NSWindowController, NSWindowDelegate {
     }
 
     @objc private func openDictationLog() {
-        if !FileManager.default.fileExists(atPath: Paths.log.path) {
-            FileManager.default.createFile(atPath: Paths.log.path, contents: nil)
-        }
+        Log.ensureFile(at: Paths.log)
         NSWorkspace.shared.open(Paths.log)
     }
 

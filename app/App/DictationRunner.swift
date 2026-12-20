@@ -1,52 +1,85 @@
 import Foundation
 
+enum DictationAI: Equatable {
+    case disabled
+    case available(key: String?)
+    case unavailable
+
+    init(settings: Settings, readKey: (String) throws -> String? = { try SettingsStore.readProviderKey(account: $0) }) {
+        guard let provider = settings.dictationProvider else {
+            self = .disabled
+            return
+        }
+        do {
+            self = .available(key: try readKey(provider.keychainAccount))
+        } catch {
+            self = .unavailable
+            Log.write("dictation: ошибка чтения ключа из Keychain — без AI")
+        }
+    }
+}
+
 protocol DictationPipeline {
-    func finish(audio: URL, transcript: String?, settings: Settings, completion: @escaping () -> Void) throws
+    func finish(audio: URL, transcript: String?, session: URL, settings: Settings, ai: DictationAI,
+                completion: @escaping (Int32) -> Void) throws
     func warmUp(settings: Settings?, completion: (() -> Void)?)
     func stopProcessing()
 }
 
 /// Запускает bin/dictate.sh с окружением, собранным из настроек приложения.
 final class DictationRunner: DictationPipeline {
+    private let script: URL?
     private var activePipeline: Process?
+
+    init(script: URL? = Paths.script) {
+        self.script = script
+    }
+
     enum Failure: Swift.Error {
         case missingScript
         case missingModel(path: String?)
         case emptyTranscription
         case transcription(String)
+        case sessionBusy
     }
 
     func run(completion: (() -> Void)? = nil) throws {
-        guard let script = Paths.script else { throw Failure.missingScript }
+        guard let script else { throw Failure.missingScript }
 
         let settings = SettingsStore.load()
         guard let model = WhisperModelStore.activeModel(settings: settings) else {
             throw Failure.missingModel(path: settings.whisperModelPath.isEmpty ? nil : settings.whisperModelPath)
         }
-        try launch(script: script, action: "toggle", model: model, settings: settings, completion: completion)
+        let statusCompletion: ((Int32) -> Void)? = completion.map { callback in { _ in callback() } }
+        try launch(script: script, action: "toggle", model: model, settings: settings,
+                   ai: DictationAI(settings: settings), completion: statusCompletion)
     }
 
     /// GUI уже записал WAV; готовый потоковый текст пропускает повторный ASR.
-    func finish(audio: URL, transcript: String?, settings: Settings,
-                completion: @escaping () -> Void) throws {
-        guard let script = Paths.script else { throw Failure.missingScript }
+    func finish(audio: URL, transcript: String?, session: URL, settings: Settings, ai: DictationAI,
+                completion: @escaping (Int32) -> Void) throws {
+        guard let script else { throw Failure.missingScript }
         let model = WhisperModelStore.activeModel(settings: settings)
         if transcript == nil, model == nil { throw Failure.missingModel(path: nil) }
+        guard let handlerLease = HandlerLease(url: session.appendingPathComponent("handler.lock")) else {
+            throw Failure.sessionBusy
+        }
+        defer { handlerLease.release() }
         var arguments = [audio.path]
         if let transcript {
-            let url = audio.deletingPathExtension().appendingPathExtension("txt")
+            let url = session.appendingPathComponent("transcript.txt")
             try transcript.write(to: url, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
             arguments.append(url.path)
         }
-        try launch(script: script, action: "finish", model: model, settings: settings,
+        try launch(script: script, action: "finish", model: model, settings: settings, ai: ai,
                    arguments: arguments, modelName: transcript == nil ? nil : settings.fluidModel.title,
-                   completion: completion)
+                   sessionDirectory: session, handlerLease: handlerLease, completion: completion)
     }
 
     /// Немедленная отмена текущей записи без распознавания и вставки.
     func cancel() throws {
-        guard let script = Paths.script else { throw Failure.missingScript }
+        guard let script else { throw Failure.missingScript }
         let settings = SettingsStore.load()
         try launch(script: script, action: "cancel", model: nil, settings: settings)
     }
@@ -55,7 +88,7 @@ final class DictationRunner: DictationPipeline {
     /// Результат пишется в `outputDirectory/result.txt`, сообщение об ошибке — в `result.txt.err`.
     func transcribe(file: URL, outputDirectory: URL,
                     completion: @escaping (Result<String, Error>) -> Void) -> Process? {
-        guard let script = Paths.script else {
+        guard let script else {
             completion(.failure(Failure.missingScript))
             return nil
         }
@@ -70,7 +103,7 @@ final class DictationRunner: DictationPipeline {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
         process.arguments = [script.path, "transcribe-file", file.path, result.path]
-        process.environment = makeEnvironment(model: model, settings: settings, needsAI: false)
+        process.environment = makeEnvironment(model: model, settings: settings, ai: .disabled)
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         process.terminationHandler = { proc in
@@ -97,7 +130,7 @@ final class DictationRunner: DictationPipeline {
         }
         do {
             try process.run()
-            Log.write("import: запущена расшифровка \(file.lastPathComponent)")
+            Log.write("import: запущена расшифровка")
         } catch {
             completion(.failure(error))
             return nil
@@ -113,39 +146,50 @@ final class DictationRunner: DictationPipeline {
     /// Прогрев whisper-server после сохранения настроек.
     /// Не блокирует UI: скрипт запускается в фоне и сам ждёт готовности сервера.
     func warmUp(settings: Settings? = nil, completion: (() -> Void)? = nil) {
-        guard let script = Paths.script else { return }
+        guard let script else { return }
         let settings = settings ?? SettingsStore.load()
         guard let model = WhisperModelStore.activeModel(settings: settings) else { return }
         do {
-            try launch(script: script, action: "warmup", model: model, settings: settings, completion: completion)
+            let statusCompletion: ((Int32) -> Void)? = completion.map { callback in { _ in callback() } }
+            try launch(script: script, action: "warmup", model: model, settings: settings,
+                       completion: statusCompletion)
             Log.write("warmup: запущен")
         } catch {
-            Log.write("warmup: не удалось запустить (\(error.localizedDescription))")
+            Log.write("warmup: не удалось запустить")
         }
     }
 
     private func launch(script: URL, action: String, model: WhisperModelFile?, settings: Settings,
+                        ai: DictationAI = .disabled,
                         arguments: [String] = [], modelName: String? = nil,
-                        completion: (() -> Void)? = nil) throws {
+                        sessionDirectory: URL? = nil, handlerLease: HandlerLease? = nil,
+                        completion: ((Int32) -> Void)? = nil) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
         process.arguments = [script.path, action] + arguments
-        process.environment = makeEnvironment(model: model, settings: settings,
-                                               needsAI: action != "warmup" && action != "cancel")
+        process.environment = makeEnvironment(model: model, settings: settings, ai: ai)
         if let modelName { process.environment?["DICTATE_MODEL_NAME"] = modelName }
+        if let sessionDirectory {
+            process.environment?["DICTATE_SESSION_DIR"] = sessionDirectory.path
+        }
+        if let handlerLease {
+            process.environment?["DICTATE_HANDLER_LOCKED"] = "1"
+            process.standardInput = handlerLease.fileHandle
+        }
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         process.terminationHandler = { [weak self] finished in
+            let exitStatus = finished.terminationStatus
             DispatchQueue.main.async {
                 if self?.activePipeline === finished { self?.activePipeline = nil }
-                completion?()
+                completion?(exitStatus)
             }
         }
         try process.run()
         if action == "finish" { activePipeline = process }
     }
 
-    private func makeEnvironment(model: WhisperModelFile?, settings: Settings, needsAI: Bool) -> [String: String] {
+    private func makeEnvironment(model: WhisperModelFile?, settings: Settings, ai: DictationAI) -> [String: String] {
         var environment = ProcessInfo.processInfo.environment
         environment["DICTATE_STATE_DIR"] = Paths.state.path
         environment["HUD_BIN"] = "/nonexistent"   // окно рисует само приложение
@@ -171,18 +215,19 @@ final class DictationRunner: DictationPipeline {
         // Не даём унаследованным из shell переменным смешиваться с выбранным профилем.
         for key in ["OC_MODEL_ID", "OC_BASE_URL",
                     "OC_API_KEY", "DICTATE_USE_OC",
-                    "DICTATE_AI_KIND"] {
+                    "DICTATE_AI_KIND", "DICTATE_SESSION_DIR",
+                    "DICTATE_SESSION_LOCKED", "DICTATE_HANDLER_LOCKED"] {
             environment.removeValue(forKey: key)
         }
 
-        if needsAI, let provider = settings.dictationProvider {
+        if case .available(let key) = ai, let provider = settings.dictationProvider {
             environment["OC_MODEL_ID"] = provider.model
             let baseURL = provider.baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
             if let safeURL = try? AIProviderURL.validateBase(baseURL) {
                 environment["DICTATE_USE_OC"] = "1"
                 environment["DICTATE_AI_KIND"] = provider.kind.rawValue
                 environment["OC_BASE_URL"] = safeURL
-                if let key = Keychain.value(for: provider.keychainAccount), !key.isEmpty {
+                if let key, !key.isEmpty {
                     environment["OC_API_KEY"] = key
                         .replacingOccurrences(of: "\r", with: "")
                         .replacingOccurrences(of: "\n", with: "")
@@ -191,10 +236,9 @@ final class DictationRunner: DictationPipeline {
                 environment["DICTATE_USE_OC"] = "0"
                 Log.write("dictation: небезопасный base URL — без AI")
             }
-            Log.write("dictation profile: \(provider.name), \(provider.kind.rawValue), model=\(provider.model)")
+            Log.write("dictation: kind=\(provider.kind.rawValue)")
         } else {
             environment["DICTATE_USE_OC"] = "0"
-            if needsAI { Log.write("dictation profile: без AI (сырой текст)") }
         }
 
         let vocabulary = SpeechVocabulary.prompt(settings.speechVocabulary)
@@ -226,6 +270,8 @@ extension DictationRunner.Failure: LocalizedError {
             return "Речь не распознана — возможно, в файле тишина или музыка."
         case .transcription(let message):
             return message
+        case .sessionBusy:
+            return "Предыдущее распознавание ещё выполняется"
         }
     }
 }

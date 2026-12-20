@@ -26,6 +26,8 @@
 | ![](hud-done-short.png) | `done-short` — короткое название и одно слово |
 | ![](hud-done-long.png) | `done-long` — длинное название и трёхзначный счётчик |
 | ![](hud-done-copied.png) | `done-copied` — вставка не отправлена, текст доступен в буфере |
+| ![](hud-done-without-ai-light.png) | `done-without-ai` — AI недоступен, отправлена вставка исходного текста ([тёмная тема](hud-done-without-ai-dark.png)) |
+| ![](hud-done-without-ai-copied-light.png) | `done-without-ai-copied` — AI недоступен, исходный текст в буфере ([тёмная тема](hud-done-without-ai-copied-dark.png)) |
 | ![](hud-info.png) | `info` — «Запись не идёт», синяя иконка |
 | ![](hud-error.png) | `error` — «Речь не распознана (тишина?)», оранжевый треугольник |
 | ![](hud-improve.png) | `improve` — «Улучшаю текст…» с тем же спиннером |
@@ -37,12 +39,18 @@
 |---|---|
 | Транскрибация (режим, бейджи, метаданные, поиск, экспорт) | [transcribe.png](transcribe.png) |
 | Саммари (пресеты промпта, результат; выбор файла скрыт) | [transcribe-summary.png](transcribe-summary.png) |
+| Ошибка записи промпта саммари в строке статуса | [Светлая тема](transcribe-summary-write-error-light.png) · [тёмная тема](transcribe-summary-write-error-dark.png) |
 
 ## Настройки
 
 | Раздел | Файл |
 |---|---|
 | Основные (микрофон, вставка, запуск, разрешения и диагностика, обновления) | [settings-general.png](settings-general.png) |
+| Ошибка записи настроек | [Светлая тема](settings-write-error-light.png) · [тёмная тема](settings-write-error-dark.png) |
+| Нечитаемый файл настроек (на снимке указан тестовый каталог) | [Светлая тема](settings-read-error-light.png) · [тёмная тема](settings-read-error-dark.png) |
+| Ошибка записи ключа, прежние настройки сохранены | [Светлая тема](settings-key-write-error-light.png) · [тёмная тема](settings-key-write-error-dark.png) |
+| Ошибка отката ключа, затронутый профиль недоступен | [Светлая тема](settings-key-rollback-error-light.png) · [тёмная тема](settings-key-rollback-error-dark.png) |
+| Ошибка миграции старых настроек | [Светлая тема](settings-migration-error-light.png) · [тёмная тема](settings-migration-error-dark.png) |
 | Основные → Память (кеш с корзиной, ссылки на модели и историю) | [settings-memory.png](settings-memory.png) |
 | Распознавание: whisper.cpp, таблицы найденных моделей и скачивания | [settings-models.png](settings-models.png) |
 | Распознавание: FluidAudio, те же таблицы для совместимых моделей | [settings-fluid.png](settings-fluid.png) |
@@ -55,6 +63,8 @@
 | Постобработка → промпт саммари аудио | [settings-summary.png](settings-summary.png) |
 | История (хранение, поиск и список) | [settings-history.png](settings-history.png) |
 | История → Выбранная запись (текст во всю ширину карточки) | [settings-history-detail.png](settings-history-detail.png) |
+| История → Нечитаемый файл (на снимке указан тестовый каталог) | [Светлая тема](history-read-error-light.png) · [тёмная тема](history-read-error-dark.png) |
+| История → Ошибка записи | [Светлая тема](history-write-error-light.png) · [тёмная тема](history-write-error-dark.png) |
 | Хоткеи (диктовка, улучшение, Enter, Esc, пауза по Space, конфликты macOS) | [settings-hotkeys.png](settings-hotkeys.png) |
 | API: копирование адреса и `runvoice-active`, выбор модели, проверка соединения и перезапуск | [settings-api.png](settings-api.png) |
 | Скрытая модалка аудиосэмплов: четыре клика по версии | [settings-samples.png](settings-samples.png) |

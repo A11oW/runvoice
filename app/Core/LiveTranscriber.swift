@@ -50,6 +50,10 @@ final class LiveTranscriber {
     private var retryAfter: TimeInterval = 0
     private var lastPublishedAt: TimeInterval?
 
+    var retainedPreviewText: (last: String, stable: String) {
+        (lastText, stabilizer.retainedText)
+    }
+
     init(directory: URL, serverURL: URL, session: URLSession? = nil,
          interval: TimeInterval = 0.1) {
         self.directory = directory
@@ -73,7 +77,7 @@ final class LiveTranscriber {
         self.language = language.isEmpty ? "ru" : language
         prompt = SpeechVocabulary.prompt(vocabulary)
         usesMemory = inMemory
-        pcm.removeAll(keepingCapacity: true)
+        pcm = Data()
         totalBytes = 0
         lastByteCount = 0
         lastText = ""
@@ -180,7 +184,15 @@ final class LiveTranscriber {
         pauseSnapshot = nil
         cancelRequest()
         localRecognizer = nil
-        pcm.removeAll(keepingCapacity: true)
+        pcm = Data()
+        totalBytes = 0
+        lastByteCount = 0
+        lastText = ""
+        stabilizer = LivePreviewStabilizer()
+        confirmOnSilence = false
+        lastPublishedAt = nil
+        retryAfter = 0
+        prompt = ""
     }
 
     func append(_ data: Data) {
@@ -197,11 +209,11 @@ final class LiveTranscriber {
         onNeedsServer?()
     }
 
-    private var serverMatchesModel: Bool {
-        let marker = directory.appendingPathComponent("whisper-server.model")
-        guard let identity = try? String(contentsOf: marker, encoding: .utf8) else { return false }
-        return identity.components(separatedBy: "|").first == modelPath
+    private var serverSafePID: Int32? {
+        Paths.whisperServerSafePID(modelPath: modelPath, serverURL: serverURL, directory: directory)
     }
+
+    private var serverMatchesModel: Bool { serverSafePID != nil }
 
     private func recognize() {
         guard timer != nil, !pauseSnapshotLoading, !requestInFlight, ProcessInfo.processInfo.systemUptime >= retryAfter else { return }
@@ -235,6 +247,13 @@ final class LiveTranscriber {
             // такие окна часто порождают повторения и пунктуационные петли.
             lastByteCount = audio.byteCount
             return
+        }
+        if localRecognizer == nil {
+            guard let pid = serverSafePID,
+                  Paths.whisperServerListenerMatches(serverURL: serverURL, pid: pid) else {
+                ensureServer()
+                return
+            }
         }
 
         let token = generation

@@ -1,12 +1,13 @@
 import AppKit
 
 /// Модальная форма добавления/редактирования AI-провайдера.
-final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
-    var onSave: ((AIProvider, String) -> Void)?
+final class ProviderEditorWindow: NSWindowController, NSWindowDelegate, NSTextFieldDelegate {
+    var onSave: ((AIProvider, String?) -> Void)?
     var onCancel: (() -> Void)?
 
     private let provider: AIProvider
     private let originalName: String
+    private let originalKey: String?
     private let existingNames: Set<String>
 
     private var nameField: NSTextField!
@@ -18,10 +19,12 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
     private var testButton: NSButton!
     private var testLabel: NSTextField!
     private var isClosing = false
+    private var keyWasEdited = false
 
-    init(provider: AIProvider, apiKey: String, existingNames: Set<String>) {
+    init(provider: AIProvider, apiKey: String?, existingNames: Set<String>) {
         self.provider = provider
         self.originalName = provider.name
+        self.originalKey = apiKey
         self.existingNames = existingNames
 
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: DesignTokens.Window.providerEditor),
@@ -34,7 +37,7 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
         window.center()
         super.init(window: window)
         window.delegate = self
-        build(apiKey: apiKey)
+        build(apiKey: apiKey ?? "")
     }
 
     override init(window: NSWindow?) {
@@ -95,6 +98,7 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
         apiKeyField = NSSecureTextField()
         apiKeyField.placeholderString = "если нужен"
         apiKeyField.stringValue = apiKey
+        apiKeyField.delegate = self
         let apiKeyGroup = fieldGroup("API-ключ", field: apiKeyField)
 
         hint = NSTextField(wrappingLabelWithString: "")
@@ -194,10 +198,9 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
         testButton.isEnabled = false
         testLabel.stringValue = "Проверяю…"
         testLabel.textColor = .secondaryLabelColor
-        let key = apiKeyField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         CorrectionTester.test(provider: candidate,
                               prompt: DefaultPrompts.fix,
-                              apiKey: key) { [weak self] result in
+                              apiKey: editedKey ?? originalKey) { [weak self] result in
             guard let self else { return }
             self.testButton.isEnabled = true
             switch result {
@@ -239,9 +242,17 @@ final class ProviderEditorWindow: NSWindowController, NSWindowDelegate {
             return
         }
 
-        let key = apiKeyField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        onSave?(candidate, key)
+        onSave?(candidate, editedKey)
         closeSheet()
+    }
+
+    func controlTextDidChange(_ notification: Notification) {
+        if notification.object as? NSSecureTextField === apiKeyField { keyWasEdited = true }
+    }
+
+    private var editedKey: String? {
+        let value = apiKeyField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return keyWasEdited || value != (originalKey ?? "") ? value : nil
     }
 
     @objc private func cancel() {

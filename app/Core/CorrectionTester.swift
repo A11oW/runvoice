@@ -13,6 +13,7 @@ enum AIClient {
         case network
         case badResponse
         case emptyAnswer
+        case keyUnavailable
 
         var errorDescription: String? {
             switch self {
@@ -26,6 +27,7 @@ enum AIClient {
             case .network: return "Нет связи с провайдером: проверьте сеть."
             case .badResponse: return "Некорректный ответ провайдера."
             case .emptyAnswer: return "Модель вернула пустой ответ"
+            case .keyUnavailable: return "Не удалось прочитать ключ из Связки ключей."
             }
         }
 
@@ -39,6 +41,7 @@ enum AIClient {
             case .network: return "class=network"
             case .badResponse: return "class=bad-response"
             case .emptyAnswer: return "class=empty-answer"
+            case .keyUnavailable: return "class=keychain"
             case .noProvider, .noBaseURL, .invalidBaseURL: return "class=configuration"
             }
         }
@@ -60,15 +63,22 @@ enum AIClient {
             if logDetails {
                 switch result {
                 case .success:
-                    Log.write("ai: provider=\(provider.displayTitle) kind=\(kind) model=\(provider.model) elapsed=\(elapsed)ms")
+                    Log.write("ai: kind=\(kind) elapsed=\(elapsed)ms")
                 case .failure(let error):
-                    let message = error.localizedDescription
-                        .replacingOccurrences(of: "\n", with: " ")
                     let detail = (error as? AIError)?.logDetail ?? "class=unknown"
-                    Log.write("ai: provider=\(provider.displayTitle) kind=\(kind) model=\(provider.model) elapsed=\(elapsed)ms \(detail) error=\(message.prefix(200))")
+                    Log.write("ai: kind=\(kind) elapsed=\(elapsed)ms \(detail)")
                 }
             }
             completion(result)
+        }
+
+        let key: String?
+        do {
+            let stored = try SettingsStore.readProviderKey(account: provider.keychainAccount, explicit: apiKey)
+            key = sanitizedKey(stored) ?? (apiKey == nil ? sanitizedKey(ProcessInfo.processInfo.environment["OC_API_KEY"]) : nil)
+        } catch {
+            finish(.failure(AIError.keyUnavailable), timedCompletion)
+            return { cancellation.cancel() }
         }
 
         func launch() {
@@ -82,7 +92,7 @@ enum AIClient {
                     return
                 }
                 openAIRequest(provider: provider, system: system, text: text,
-                              baseURL: base, apiKey: apiKey, cancellation: cancellation, completion: timedCompletion)
+                              baseURL: base, apiKey: key, cancellation: cancellation, completion: timedCompletion)
             case .anthropic:
                 let base: String
                 do {
@@ -92,7 +102,7 @@ enum AIClient {
                     return
                 }
                 anthropicRequest(provider: provider, system: system, text: text,
-                                 baseURL: base, apiKey: apiKey, cancellation: cancellation, completion: timedCompletion)
+                                 baseURL: base, apiKey: key, cancellation: cancellation, completion: timedCompletion)
             }
         }
         launch()
@@ -134,9 +144,8 @@ enum AIClient {
         request.httpMethod = "POST"
         request.timeoutInterval = 90
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let key = requestKey(apiKey, provider: provider)
-        if let key {
-            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        if let apiKey {
+            request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         }
         request.httpBody = data
 
@@ -208,9 +217,8 @@ enum AIClient {
         request.timeoutInterval = 90
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-        let key = requestKey(apiKey, provider: provider)
-        if let key {
-            request.setValue(key, forHTTPHeaderField: "x-api-key")
+        if let apiKey {
+            request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
         }
         request.httpBody = data
 
@@ -265,12 +273,6 @@ enum AIClient {
                           delegate: RedirectGuard(),
                           delegateQueue: nil)
     }()
-
-    private static func requestKey(_ explicit: String?, provider: AIProvider) -> String? {
-        if let explicit { return sanitizedKey(explicit) }
-        return sanitizedKey(Keychain.value(for: provider.keychainAccount))
-            ?? sanitizedKey(ProcessInfo.processInfo.environment["OC_API_KEY"])
-    }
 
     private static func sanitizedKey(_ value: String?) -> String? {
         guard let value else { return nil }
@@ -346,4 +348,3 @@ private final class AIRequestCancellation {
         return true
     }
 }
-

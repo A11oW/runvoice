@@ -3,6 +3,9 @@ set -euo pipefail
 REPO="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD="$REPO/.build/recognition-tests"
 APP="$BUILD/RecognitionTests.app"
+BASE_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$REPO/app/Info.plist")"
+BUILD_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$REPO/app/Info.plist")"
+TEST_VERSION="$(bash "$REPO/scripts/test-version.sh")"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -16,6 +19,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 </dict></plist>
 PLIST
+/usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $BASE_VERSION" "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $BUILD_VERSION" "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :RVTestVersion string $TEST_VERSION" "$APP/Contents/Info.plist"
 SOURCES=()
 while IFS= read -r source; do SOURCES+=("$source"); done < <(
   find "$REPO/app" -name '*.swift' ! -name main.swift ! -name AppDelegate.swift -print | sort

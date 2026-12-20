@@ -44,7 +44,7 @@ enum SummaryService {
             ? [trimmed]
             : split(trimmed, limit: chunkLimit)
 
-        Log.write("summary: start chars=\(trimmed.count) chunks=\(chunks.count) promptChars=\(effectivePrompt.count) provider=\(provider.displayTitle)")
+        Log.write("summary: start chars=\(trimmed.count) chunks=\(chunks.count) promptChars=\(effectivePrompt.count) kind=\(provider.kind.rawValue)")
 
         var finished = false
         func finish(_ result: Result<String, Error>) {
@@ -55,8 +55,8 @@ enum SummaryService {
             case .success(let value):
                 Log.write("summary: done chars=\(value.count) elapsed=\(elapsed)ms")
             case .failure(let error):
-                let message = error.localizedDescription.replacingOccurrences(of: "\n", with: " ")
-                Log.write("summary: error elapsed=\(elapsed)ms \(message.prefix(200))")
+                let detail = (error as? AIClient.AIError)?.logDetail ?? "class=summary"
+                Log.write("summary: error elapsed=\(elapsed)ms \(detail)")
             }
             DispatchQueue.main.async { completion(result) }
         }

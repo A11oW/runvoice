@@ -126,6 +126,8 @@ func testPausedPreview() throws {
     let session = URLSession(configuration: configuration)
     defer { session.invalidateAndCancel() }
     try "pause-model|server".write(to: directory.appendingPathComponent("whisper-server.model"), atomically: true, encoding: .utf8)
+    try "pause-model|\(ProcessInfo.processInfo.processIdentifier)|127.0.0.1:1".write(
+        to: directory.appendingPathComponent("whisper-server.safe"), atomically: true, encoding: .utf8)
     let http = LiveTranscriber(directory: directory, serverURL: URL(string: "http://127.0.0.1:1")!, session: session, interval: 0.005)
     var httpTexts: [String] = []
     http.onUpdate = { httpTexts.append($0) }

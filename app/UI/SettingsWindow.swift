@@ -69,7 +69,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private var providerEditor: ProviderEditorWindow?
     private var providers: [AIProvider] = []
     private var providerKeys: [UUID: String] = [:]
-    private var loadedProviderKeys: [UUID: String] = [:]
+    private var editedProviderKeyIDs: Set<UUID> = []
     private var dictationProviderID: UUID?
     private var improveProviderID: UUID?
     private var promptGroup: NSStackView!
@@ -130,6 +130,8 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private var historyGrid: SettingsDataTable!
     private lazy var clearHistoryButton = SettingsText.destructiveButton(
         "Очистить историю…", target: self, action: #selector(clearHistory))
+    private lazy var deleteHistoryButton = SettingsText.destructiveButton(
+        "Удалить", target: self, action: #selector(deleteSelectedHistory))
     private var historyRecordCount = 0
     private var historyDetail: NSTextView!
     private var historyDetailSection: NSView?
@@ -141,7 +143,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private var historyDaysStepper: NSStepper!
     private var historyStatusLabel: NSTextField!
     private var filteredHistory: [HistoryEntry] = []
-    private var historyObserver: NSObjectProtocol?
+    private var historyObservers: [NSObjectProtocol] = []
     private lazy var historyDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateStyle = .short
@@ -185,17 +187,15 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         self.init(window: window)
         window.delegate = self
         build()
-        historyObserver = NotificationCenter.default.addObserver(
-            forName: HistoryStore.didChange, object: nil, queue: .main
-        ) { [weak self] _ in
-            self?.reloadHistory()
+        historyObservers = [HistoryStore.didChange, HistoryStore.didFail].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.reloadHistory()
+            }
         }
     }
 
     deinit {
-        if let historyObserver {
-            NotificationCenter.default.removeObserver(historyObserver)
-        }
+        for observer in historyObservers { NotificationCenter.default.removeObserver(observer) }
     }
 
     override init(window: NSWindow?) {
@@ -207,6 +207,10 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     }
 
     func show() {
+        if window?.attachedSheet != nil {
+            window?.makeKeyAndOrderFront(nil)
+            return
+        }
         allowClose = false
         loadValues()
         refreshDiagnostics(force: true)
@@ -225,11 +229,17 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
         window?.makeFirstResponder(nil)
         NSApp.activate(ignoringOtherApps: true)
+        SettingsFileAlert.showLoadFailureIfNeeded(on: window)
+        showHistoryFailureIfNeeded()
     }
 
     func windowWillClose(_ notification: Notification) {
         stopCapture()
         samplePanel?.dismiss()
+    }
+
+    func windowDidEndSheet(_ notification: Notification) {
+        DispatchQueue.main.async { [weak self] in self?.showHistoryFailureIfNeeded() }
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
@@ -272,6 +282,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         }
         if identifier == "api" { refreshAPI() }
         if identifier == "general" { refreshStorage(force: true) }
+        if identifier == "history" { reloadHistory() }
         pageScroll?.contentView.scroll(to: .zero)
         updateDirtyState()
         window?.contentView?.needsLayout = true
@@ -403,9 +414,13 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         versionLabel.textColor = .secondaryLabelColor
         versionLabel.translatesAutoresizingMaskIntoConstraints = false
         sidebar.addSubview(versionLabel)
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
-        versionLabel.stringValue = (build.isEmpty || build == version) ? "v\(version)" : "v\(version) (\(build))"
+        if let testVersion = Self.markedTestVersion() {
+            versionLabel.stringValue = "v\(testVersion)"
+        } else {
+            let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+            let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""
+            versionLabel.stringValue = (build.isEmpty || build == version) ? "v\(version)" : "v\(version) (\(build))"
+        }
 
         NSLayoutConstraint.activate([
             sidebar.topAnchor.constraint(equalTo: content.topAnchor),
@@ -1097,7 +1112,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
     private func editProvider(id: UUID) {
         guard let provider = providers.first(where: { $0.id == id }) else { return }
-        showProviderEditor(provider, apiKey: providerKeys[id] ?? "")
+        showProviderEditor(provider, apiKey: providerKeys[id])
     }
 
     @objc private func deleteMarkedProviders() {
@@ -1113,6 +1128,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         let removable = ids.filter { !providerIsProtected($0) }
         providers.removeAll { removable.contains($0.id) }
         for id in removable { providerKeys.removeValue(forKey: id) }
+        editedProviderKeyIDs.subtract(removable)
         markedProviders.removeAll()
         refreshProvidersList()
         refreshProviderMenus()
@@ -1124,7 +1140,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         return UUID(uuidString: raw)
     }
 
-    private func showProviderEditor(_ provider: AIProvider, apiKey: String) {
+    private func showProviderEditor(_ provider: AIProvider, apiKey: String?) {
         let existingNames = Set(providers
             .filter { $0.id != provider.id }
             .map(\.name))
@@ -1139,7 +1155,10 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             } else {
                 self.providers.append(updated)
             }
-            self.providerKeys[updated.id] = key
+            if let key {
+                self.providerKeys[updated.id] = key
+                self.editedProviderKeyIDs.insert(updated.id)
+            }
 
             if wasEmpty {
                 self.dictationProviderID = updated.id
@@ -1279,10 +1298,9 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
         historyStatusLabel = SettingsText.rowSubtitle("", width: DesignTokens.Settings.historyStatusWidth)
         let copy = SettingsText.linkButton("Копировать", target: self, action: #selector(copySelectedHistory))
-        let delete = SettingsText.destructiveButton("Удалить", target: self, action: #selector(deleteSelectedHistory))
         let spacer = NSView()
         spacer.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
-        let detailHeader = NSStackView(views: [historyStatusLabel, spacer, copy, delete])
+        let detailHeader = NSStackView(views: [historyStatusLabel, spacer, copy, deleteHistoryButton])
         detailHeader.orientation = .horizontal
         detailHeader.alignment = .centerY
         detailHeader.spacing = DesignTokens.Settings.detailHeaderGap
@@ -1313,6 +1331,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         HistoryStore.shared.load()
         let query = historySearch?.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let all = HistoryStore.shared.entries
+        let unreadable = HistoryStore.shared.isUnreadable
         historyRecordCount = all.count
         if query.isEmpty {
             filteredHistory = all
@@ -1324,8 +1343,10 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         }
         historyTable.reloadData()
         historyGrid.showCount(historyRecordCount, visible: filteredHistory.count,
-                              empty: all.isEmpty ? "История пуста" : "Совпадений не найдено")
-        clearHistoryButton.isEnabled = !all.isEmpty
+                              empty: unreadable ? "Не удалось прочитать файл истории"
+                                                : (all.isEmpty ? "История пуста" : "Совпадений не найдено"))
+        clearHistoryButton.isEnabled = !unreadable && !all.isEmpty
+        deleteHistoryButton.isEnabled = !unreadable
         historyStatusLabel?.stringValue = ""
         if filteredHistory.isEmpty {
             historyTable.deselectAll(nil)
@@ -1334,6 +1355,12 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             historyTable.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
             historyDetail?.string = filteredHistory[0].text
         }
+        showHistoryFailureIfNeeded()
+    }
+
+    private func showHistoryFailureIfNeeded() {
+        guard currentTab == "history", window?.isVisible == true, !allowClose else { return }
+        SettingsFileAlert.showHistoryFailureIfNeeded(on: window)
     }
 
     @objc private func reloadHistoryAction() {
@@ -1374,6 +1401,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     }
 
     @objc private func deleteSelectedHistory() {
+        guard !HistoryStore.shared.isUnreadable else { return }
         let row = historyTable?.selectedRow ?? -1
         guard row >= 0, row < filteredHistory.count else { return }
         let entry = filteredHistory[row]
@@ -1388,7 +1416,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     }
 
     @objc private func clearHistory() {
-        guard !HistoryStore.shared.entries.isEmpty else { return }
+        guard !HistoryStore.shared.isUnreadable, !HistoryStore.shared.entries.isEmpty else { return }
         let alert = NSAlert()
         alert.messageText = "Очистить историю?"
         alert.informativeText = "Все сохранённые распознавания, включая записи вне текущего поиска, будут удалены."
@@ -1749,7 +1777,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             case .failure(let error):
                 self.downloadErrors[id] = "Не удалось скачать"
                 self.refreshModels()
-                Log.write("model: ошибка загрузки \(model.id): \(error.localizedDescription)")
+                Log.write("model: ошибка загрузки \(model.id)")
                 let alert = NSAlert()
                 alert.messageText = "Не удалось скачать модель"
                 alert.informativeText = error.localizedDescription
@@ -2201,8 +2229,21 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
 
     // MARK: - Диагностика
 
+    /// Помеченная версия из Info.plist тестовой сборки; в финальной — nil.
+    private static func markedTestVersion() -> String? {
+        #if RUNVOICE_TEST_BUILD
+        if let value = Bundle.main.object(forInfoDictionaryKey: "RVTestVersion") as? String,
+           !value.isEmpty {
+            return value
+        }
+        #endif
+        return nil
+    }
+
     private func refreshDiagnostics(force: Bool = false) {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+        let version = Self.markedTestVersion()
+            ?? (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+            ?? "—"
         setLabel(updateStatusLabel, "Версия \(version). " + UpdateCoordinator.shared.status)
         refreshAPI()
         let ok = AXIsProcessTrusted()
@@ -2515,7 +2556,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
     private func hasUnsavedChanges() -> Bool {
         currentSettings() != loadedSettings
             || (launchCheck.state == .on) != loadedLaunchAtLogin
-            || providerKeys != loadedProviderKeys
+            || !editedProviderKeyIDs.isEmpty
             || vocabularyEditor.hasChanges
     }
 
@@ -2541,9 +2582,10 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         improveProviderID = settings.improveProviderID
         providerKeys = [:]
         for provider in providers {
-            providerKeys[provider.id] = Keychain.value(for: provider.keychainAccount) ?? ""
+            do { providerKeys[provider.id] = try SettingsStore.readProviderKey(account: provider.keychainAccount) ?? "" }
+            catch { continue }
         }
-        loadedProviderKeys = providerKeys
+        editedProviderKeyIDs.removeAll()
         refreshProvidersList()
         refreshProviderMenus()
 
@@ -2628,6 +2670,7 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         case "providers":
             providers = []
             providerKeys = [:]
+            editedProviderKeyIDs.removeAll()
             dictationProviderID = nil
             improveProviderID = nil
             markedProviders.removeAll()
@@ -2689,12 +2732,12 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             return
         }
         let apiOnly = !settings.differsOutsideAPI(from: loadedSettings)
-            && providerKeys == loadedProviderKeys
+            && editedProviderKeyIDs.isEmpty
             && (launchCheck.state == .on) == loadedLaunchAtLogin
         if apiOnly {
             // Сохраняем только API-поля, не нормализуя остальные настройки на диске.
-            let merged = SettingsStore.load().copyingAPI(from: settings)
-            SettingsStore.save(merged)
+            do { try SettingsStore.update { $0 = $0.copyingAPI(from: settings) } }
+            catch { SettingsFileAlert.showSaveFailure(error, on: window); return }
             loadedSettings = settings
             onAPISettingsSaved?()
             allowClose = true; window?.close(); allowClose = false
@@ -2735,6 +2778,10 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
             return
         }
 
+        let editedKeys = providerKeys.filter { editedProviderKeyIDs.contains($0.key) }
+        do { try SettingsStore.save(settings, profileKeys: editedKeys) }
+        catch { SettingsFileAlert.showSaveFailure(error, on: window); return }
+
         let wantLaunch = launchCheck.state == .on
         if wantLaunch, SMAppService.mainApp.status != .enabled {
             do { try SMAppService.mainApp.register() }
@@ -2746,33 +2793,14 @@ final class SettingsWindow: NSWindowController, NSWindowDelegate {
         }
         Log.write("login item: requested=\(wantLaunch) status=\(SMAppService.mainApp.status.rawValue)")
 
-        var normalizedKeys: [UUID: String] = [:]
-        for provider in settings.providers {
-            let key = (providerKeys[provider.id] ?? "")
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            normalizedKeys[provider.id] = key
-            if !key.isEmpty {
-                Keychain.set(key, for: provider.keychainAccount)
-            } else {
-                Keychain.delete(account: provider.keychainAccount)
-            }
-        }
-        let currentIDs = Set(settings.providers.map(\.id))
-        for old in loadedSettings.providers where !currentIDs.contains(old.id) {
-            Keychain.delete(account: old.keychainAccount)
-        }
-        providerKeys = normalizedKeys
-
-        SettingsStore.save(settings)
-        HistoryStore.shared.prune(maxItems: settings.historyMaxItems,
-                                  maxDays: settings.historyMaxDays)
+        allowClose = true
+        HistoryStore.shared.prune()
         reloadHistory()
         loadedSettings = settings
-        loadedProviderKeys = normalizedKeys
+        editedProviderKeyIDs.removeAll()
         loadedLaunchAtLogin = SMAppService.mainApp.status == .enabled
         onSettingsSaved?()
-        Log.write("settings saved providers=\(settings.providers.count) dictation=\(settings.dictationProvider?.displayTitle ?? "none") improve=\(settings.improveProvider?.displayTitle ?? "none")")
-        allowClose = true
+        Log.write("settings saved providers=\(settings.providers.count)")
         window?.close()
         allowClose = false
     }

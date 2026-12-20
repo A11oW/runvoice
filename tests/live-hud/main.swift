@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Darwin
 
 private var checks = 0
 private func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
@@ -80,6 +81,17 @@ try fm.createDirectory(at: directory, withIntermediateDirectories: true)
 defer { try? fm.removeItem(at: directory) }
 let pcmURL = directory.appendingPathComponent("rec.pcm")
 let markerURL = directory.appendingPathComponent("whisper-server.model")
+let safeMarkerURL = directory.appendingPathComponent("whisper-server.safe")
+func setWhisperMarker(_ value: String, safe: Bool = true, endpoint: String = "127.0.0.1:8799") {
+    try! value.write(to: markerURL, atomically: true, encoding: .utf8)
+    if safe, let model = value.components(separatedBy: "|").first {
+        try! "\(model)|\(ProcessInfo.processInfo.processIdentifier)|\(endpoint)".write(
+            to: safeMarkerURL, atomically: true, encoding: .utf8)
+    } else {
+        try? fm.removeItem(at: safeMarkerURL)
+    }
+}
+Paths.testListenerMatches = { _, pid in pid == Int32(ProcessInfo.processInfo.processIdentifier) }
 
 // Заголовок WAV, растущий/нечётный PCM и ограничение длительности предпросмотра.
 let pcm = Data((0..<512_001).map { UInt8($0 % 251) })
@@ -145,7 +157,7 @@ for screen in screens {
 
 let result = DictationState(raw: "done|Используй Cypress | Playwright.\nЕщё строка.")!
 expect(result.hud?.text == "Готово", "Заголовок результата отделён от расшифровки")
-expect(result.message == "Используй Cypress | Playwright.\nЕщё строка.", "Полный результат сохраняется для вставки и истории")
+expect(result == .done(message: "Используй Cypress | Playwright.\nЕщё строка."), "Полный результат сохраняется для вставки и истории")
 expect(result.hud?.transcript.isEmpty == true, "Успех без расшифровки в HUD")
 expect(result.hud?.autoHideAfter == 1, "Успех скрывается через секунду")
 expect(DictationState(raw: "fixing|Сырой текст")?.hud?.transcript.isEmpty == true, "RAW скрыт при постобработке")
@@ -162,6 +174,104 @@ for state in [DictationState.done(message: "текст"), .error(message: "ош�
 expect(DictationState.recording.statusItemSymbol == StatusItemSymbol.listening, "Иконка слушания только при записи")
 expect(DictationState.transcribing.statusItemSymbol == StatusItemSymbol.processing, "Иконка финального ASR")
 expect(DictationState.fixing(message: "сырой текст").statusItemSymbol == StatusItemSymbol.processing, "Правка остаётся активным процессом")
+
+let validResultURL = directory.appendingPathComponent("session-result.json")
+try "{\"raw\":\"сырой\",\"fixed\":\"Итог\",\"model\":\"model\",\"timestamp\":1,\"readyAtMilliseconds\":1000}".write(
+    to: validResultURL, atomically: true, encoding: .utf8)
+let validResult = DictationResultFile.read(validResultURL)
+expect(validResult?.fixed == "Итог" && DictationResultFile.resolvedText(result: validResult, fallback: "Резерв") == "Итог",
+       "Результат сессии читается и имеет приоритет над резервным текстом")
+let corruptResultURL = directory.appendingPathComponent("corrupt-result.json")
+try "{PRIVATE_BROKEN_RESULT".write(to: corruptResultURL, atomically: true, encoding: .utf8)
+let corruptResult = DictationResultFile.read(corruptResultURL)
+expect(corruptResult == nil && DictationResultFile.resolvedText(result: corruptResult, fallback: "Резервный текст") == "Резервный текст",
+       "Повреждённый результат не теряет резервный текст из status")
+DictationResultFile.remove(corruptResultURL)
+expect(!fm.fileExists(atPath: corruptResultURL.path), "Повреждённый файл результата удаляется")
+let sessionA = UUID()
+let sessionB = UUID()
+let encodedStatus = DictationStatusFile.encode("done", sessionID: sessionA, message: "PRIVATE | текст")
+let parsedStatus = DictationStatus(raw: encodedStatus)
+expect(parsedStatus?.state == .done(message: "PRIVATE | текст") && parsedStatus?.sessionID == sessionA,
+       "Статус GUI кодирует и читает UUID сессии вместе с текстом")
+expect(parsedStatus?.isDeliverableDone == true && parsedStatus?.belongs(to: sessionA) == true
+       && parsedStatus?.belongs(to: sessionB) == false && parsedStatus?.belongs(to: nil) == false,
+       "Запоздалый done другой сессии не принимается")
+let legacyStatus = DictationStatus(raw: "done|PRIVATE_LEGACY")
+expect(legacyStatus?.state == .done(message: "PRIVATE_LEGACY") && legacyStatus?.sessionID == nil
+       && legacyStatus?.isDeliverableDone == false,
+       "CLI done без UUID остаётся текстом и не считается GUI-доставкой")
+expect(parsedStatus?.isDeliverable(to: sessionA) == true && parsedStatus?.isDeliverable(to: sessionB) == false
+       && parsedStatus?.isDeliverable(to: nil) == false,
+       "Доставка done требует совпадающий UUID текущей сессии")
+expect(parsedStatus?.shouldApply(currentSessionID: sessionB, lastState: nil, lastSessionID: nil) == false
+       && parsedStatus?.shouldApply(currentSessionID: nil, lastState: nil, lastSessionID: nil) == false
+       && parsedStatus?.shouldApply(currentSessionID: sessionA, lastState: nil, lastSessionID: nil) == true,
+       "Новый экземпляр игнорирует запоздалый done чужой сессии")
+let clearedDoneStatus = DictationStatus(raw: "done")
+expect(clearedDoneStatus?.shouldApply(currentSessionID: sessionA, lastState: nil, lastSessionID: nil) == false
+       && clearedDoneStatus?.shouldApply(currentSessionID: sessionA, lastState: .done(message: ""),
+                                         lastSessionID: nil) == false,
+       "Очищенный done без UUID не инициирует повторную доставку")
+let staleStatusText = DictationStatusFile.encode("done", sessionID: sessionB, message: "PRIVATE_STALE")
+let newStatusText = DictationStatusFile.encode("done", sessionID: sessionA, message: "NEW_RESULT")
+let staleStatusURL = directory.appendingPathComponent("stale-status")
+try staleStatusText.write(to: staleStatusURL, atomically: true, encoding: .utf8)
+let readStarted = DispatchSemaphore(value: 0)
+let allowClear = DispatchSemaphore(value: 0)
+DictationStatusFile.testAfterRead = {
+    readStarted.signal()
+    allowClear.wait()
+}
+var clearedResult: DictationStatus?
+let readGroup = DispatchGroup()
+readGroup.enter()
+DispatchQueue.global().async {
+    clearedResult = DictationStatusFile.readStatus(at: staleStatusURL, currentSessionID: sessionA,
+                                                   lastState: nil, lastSessionID: nil)
+    readGroup.leave()
+}
+readStarted.wait()
+let statusWriter = Process()
+statusWriter.executableURL = URL(fileURLWithPath: "/bin/zsh")
+statusWriter.arguments = ["-fc", """
+  zmodload zsh/system || exit 1
+  lock=$1
+  file=$2
+  body=$3
+  : >> "$lock" 2>/dev/null || exit 1
+  zsystem flock -t 5 -i 0.05 "$lock" 2>/dev/null || exit 1
+  print -rn -- "$body" > "$file"
+  """, "zsh", staleStatusURL.path + ".lock", staleStatusURL.path, newStatusText]
+try statusWriter.run()
+Thread.sleep(forTimeInterval: 0.15)
+expect(statusWriter.isRunning, "Публикация статуса новой сессии ждёт общую блокировку")
+allowClear.signal()
+readGroup.wait()
+statusWriter.waitUntilExit()
+expect(statusWriter.terminationStatus == 0 && clearedResult == nil,
+       "Очистка чужого статуса и публикация нового сериализованы")
+let deliveredStatus = DictationStatusFile.readStatus(at: staleStatusURL, currentSessionID: sessionA,
+                                                      lastState: nil, lastSessionID: nil)
+expect(deliveredStatus?.state == .done(message: "NEW_RESULT") && deliveredStatus?.sessionID == sessionA,
+       "Статус текущей сессии доставляется после очистки чужого")
+DictationStatusFile.testAfterRead = nil
+let cliStatusURL = directory.appendingPathComponent("cli-status")
+try "done|CLI_TEXT".write(to: cliStatusURL, atomically: true, encoding: .utf8)
+expect(DictationStatusFile.readStatus(at: cliStatusURL, currentSessionID: sessionA,
+                                      lastState: nil, lastSessionID: nil) == nil
+       && (try? String(contentsOf: cliStatusURL, encoding: .utf8)) == "done|CLI_TEXT",
+       "CLI-статус без UUID не очищается как чужой GUI-статус")
+let deliveredStatusURL = directory.appendingPathComponent("delivered-status")
+try "done|PRIVATE_DELIVERED_PHRASE".write(to: deliveredStatusURL, atomically: true, encoding: .utf8)
+try fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: deliveredStatusURL.path)
+DictationStatusFile.clearDeliveredText(at: deliveredStatusURL)
+let clearedStatus = try String(contentsOf: deliveredStatusURL, encoding: .utf8)
+let clearedPermissions = try fm.attributesOfItem(atPath: deliveredStatusURL.path)[.posixPermissions] as? NSNumber
+expect(clearedStatus == "done" && DictationState(raw: clearedStatus) == .done(message: "")
+       && DictationStatus(raw: clearedStatus)?.sessionID == nil,
+       "После доставки status хранит done без текста")
+expect(clearedPermissions?.intValue == 0o600, "Очищенный status сохраняет приватные права")
 
 let pausedState = DictationState(raw: "paused")!
 expect(pausedState == .paused && pausedState.key == "paused", "Пауза читается из файла статуса")
@@ -411,15 +521,42 @@ try Data(repeating: 0x12, count: 64_000).write(to: pcmURL)
 
 // Чужой сервер: нет совпадающего маркера — аудио не отправляется.
 FakeWhisper.reset()
-try "/other-model|/server".write(to: markerURL, atomically: true, encoding: .utf8)
+setWhisperMarker("/other-model|/server")
 transcriber.start(modelPath: "/model", language: "ru")
 spin(0.16)
 expect(FakeWhisper.count == 0, "Не отправляем аудио чужому серверу")
 expect(warmups == 1, "Прогрев не запускается каждый тик")
 transcriber.stop()
 
+// Старый маркер без подтверждения безопасного слушателя не принимается,
+// даже если модель совпадает и прогрев ещё не завершён.
+FakeWhisper.reset()
+setWhisperMarker("/model|/server", safe: false)
+transcriber.start(modelPath: "/model", language: "ru")
+spin(0.16)
+expect(FakeWhisper.count == 0, "Старый маркер без подтверждения не получает POST предпросмотра")
+expect(warmups == 2, "Без подтверждения запускается фоновый прогрев")
+setWhisperMarker("/model|/server")
+waitFor("После подтверждения безопасного слушателя preview работает") { FakeWhisper.count == 1 }
+transcriber.stop()
+
+// Подтверждение привязано к endpoint: после смены порта старый safe-маркер
+// не разрешает POST, пока новый слушатель не подтверждён.
+let movedTranscriber = LiveTranscriber(directory: directory,
+                                       serverURL: URL(string: "http://127.0.0.1:8798")!,
+                                       session: session, interval: 0.04)
+FakeWhisper.reset()
+setWhisperMarker("/model|/server", endpoint: "127.0.0.1:8799")
+movedTranscriber.start(modelPath: "/model", language: "ru")
+spin(0.16)
+expect(FakeWhisper.count == 0, "Старый safe-маркер другого порта не получает POST предпросмотра")
+setWhisperMarker("/model|/server", endpoint: "127.0.0.1:8798")
+waitFor("Подтверждённый новый endpoint получает preview") { FakeWhisper.count == 1 }
+movedTranscriber.stop()
+
 // Один запрос в полёте, затем повтор только при накоплении нового звука.
-try "/model|/server".write(to: markerURL, atomically: true, encoding: .utf8)
+setWhisperMarker("/model|/server")
+texts.removeAll()
 FakeWhisper.reset(delay: 0.25)
 transcriber.start(modelPath: "/model", language: "auto")
 waitFor("Начался preview-запрос") { FakeWhisper.count == 1 }
@@ -442,6 +579,8 @@ expect(connection == "close", "Отмена preview закрывает HTTP-со
 try Data(repeating: 0x34, count: 96_000).write(to: pcmURL)
 waitFor("Новый звук запускает следующий запрос") { FakeWhisper.count == 2 }
 transcriber.stop()
+expect(transcriber.retainedPreviewText.last.isEmpty && transcriber.retainedPreviewText.stable.isEmpty,
+       "stop очищает последний текст и буфер стабилизатора предпросмотра")
 spin(0.35)
 expect(texts.count == 1, "После остановки запоздалый ответ не меняет HUD")
 
@@ -612,6 +751,147 @@ spin(0.08)
 expect(pasteboard.string(forType: .string) == "Оставить в буфере", "Выключенное восстановление учитывается")
 
 try testPausedPreview()
+
+// C4: Swift hot path проверяет реальный PID слушателя того же loopback
+// endpoint; замена слушателя при живом прежнем PID блокирует POST.
+do {
+    let previousMatcher = Paths.testListenerMatches
+    Paths.testListenerMatches = nil
+    defer { Paths.testListenerMatches = previousMatcher }
+    let listenerScript = directory.appendingPathComponent("c4-listener.py")
+    try """
+    #!/usr/bin/env python3
+    import http.server, json, pathlib, sys, time
+    port = int(sys.argv[1])
+    control = pathlib.Path(sys.argv[2])
+    requests = control / "requests"
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+        def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0"))
+            self.rfile.read(length)
+            with requests.open("a") as log:
+                log.write("request\\n")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"text": "C4 preview"}).encode())
+    server = http.server.HTTPServer(("127.0.0.1", port), Handler)
+    server.timeout = 0.05
+    (control / "ready").write_text("1")
+    while not (control / "close").exists():
+        server.handle_request()
+    server.server_close()
+    (control / "socket-closed").write_text("1")
+    while not (control / "exit").exists():
+        time.sleep(0.05)
+    """.write(to: listenerScript, atomically: true, encoding: .utf8)
+    try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: listenerScript.path)
+    func freeLoopbackPort() -> Int {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        defer { close(fd) }
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr = in_addr(s_addr: inet_addr("127.0.0.1"))
+        var count = socklen_t(MemoryLayout<sockaddr_in>.size)
+        withUnsafeMutablePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { value in
+                precondition(bind(fd, value, count) == 0)
+                precondition(getsockname(fd, value, &count) == 0)
+            }
+        }
+        return Int(UInt16(bigEndian: address.sin_port))
+    }
+    func startListener(_ control: URL) throws -> Process {
+        try fm.createDirectory(at: control, withIntermediateDirectories: true)
+        try? fm.removeItem(at: control.appendingPathComponent("ready"))
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["python3", listenerScript.path, String(port), control.path]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        waitFor("Локальный слушатель готов") { fm.fileExists(atPath: control.appendingPathComponent("ready").path) }
+        return process
+    }
+    let port = freeLoopbackPort()
+    let serverURL = URL(string: "http://127.0.0.1:\(port)")!
+    let controlA = directory.appendingPathComponent("c4-a", isDirectory: true)
+    let controlB = directory.appendingPathComponent("c4-b", isDirectory: true)
+    let listenerA = try startListener(controlA)
+    defer {
+        try? Data().write(to: controlA.appendingPathComponent("exit"))
+        if listenerA.isRunning { listenerA.terminate() }
+    }
+    let realDirectory = directory.appendingPathComponent("c4-real", isDirectory: true)
+    try fm.createDirectory(at: realDirectory, withIntermediateDirectories: true)
+    try "/c4-model|/server".write(to: realDirectory.appendingPathComponent("whisper-server.model"),
+                                 atomically: true, encoding: .utf8)
+    try "/c4-model|\(listenerA.processIdentifier)|127.0.0.1:\(port)".write(
+        to: realDirectory.appendingPathComponent("whisper-server.safe"), atomically: true, encoding: .utf8)
+    try Data(repeating: 0x12, count: 64_000).write(to: realDirectory.appendingPathComponent("rec.pcm"))
+    let real = LiveTranscriber(directory: realDirectory, serverURL: serverURL, interval: 0.04)
+    var realTexts: [String] = []
+    real.onUpdate = { realTexts.append($0) }
+    expect(Paths.whisperServerListenerMatches(serverURL: serverURL,
+                                              pid: Int32(listenerA.processIdentifier)),
+           "lsof подтверждает живой PID слушателя endpoint")
+    real.start(modelPath: "/c4-model", language: "ru")
+    waitFor("Штатный preview идёт на подтверждённый endpoint") {
+        fm.fileExists(atPath: controlA.appendingPathComponent("requests").path) && !realTexts.isEmpty
+    }
+    real.stop()
+
+    try Data().write(to: controlA.appendingPathComponent("close"))
+    waitFor("Прежний слушатель освободил сокет") {
+        fm.fileExists(atPath: controlA.appendingPathComponent("socket-closed").path)
+    }
+    expect(listenerA.isRunning, "Прежний PID остаётся живым после освобождения сокета")
+    expect(!Paths.whisperServerListenerMatches(serverURL: serverURL,
+                                               pid: Int32(listenerA.processIdentifier)),
+           "Живой прежний PID без сокета не считается слушателем")
+    let listenerB = try startListener(controlB)
+    defer {
+        try? Data().write(to: controlB.appendingPathComponent("exit"))
+        if listenerB.isRunning { listenerB.terminate() }
+    }
+    expect(Paths.whisperServerListenerMatches(serverURL: serverURL,
+                                              pid: Int32(listenerB.processIdentifier)),
+           "Новый PID слушателя того же endpoint подтверждён")
+    let beforeB = fm.fileExists(atPath: controlB.appendingPathComponent("requests").path)
+    let realOld = LiveTranscriber(directory: realDirectory, serverURL: serverURL, interval: 0.04)
+    var oldTexts: [String] = []
+    realOld.onUpdate = { oldTexts.append($0) }
+    realOld.start(modelPath: "/c4-model", language: "ru")
+    spin(0.25)
+    expect(oldTexts.isEmpty && !beforeB, "Старый safe-маркер не отправляет POST новому слушателю")
+    realOld.stop()
+
+    let pidB = Int32(listenerB.processIdentifier)
+    try "/c4-model|\(pidB)|127.0.0.1:\(port)".write(
+        to: realDirectory.appendingPathComponent("whisper-server.safe"), atomically: true, encoding: .utf8)
+    let realNew = LiveTranscriber(directory: realDirectory, serverURL: serverURL, interval: 0.04)
+    var newTexts: [String] = []
+    realNew.onUpdate = { newTexts.append($0) }
+    realNew.start(modelPath: "/c4-model", language: "ru")
+    waitFor("После подтверждения нового слушателя preview работает") {
+        fm.fileExists(atPath: controlB.appendingPathComponent("requests").path) && !newTexts.isEmpty
+    }
+    realNew.stop()
+    try? Data().write(to: controlB.appendingPathComponent("close"))
+    waitFor("Новый слушатель освободил сокет") {
+        fm.fileExists(atPath: controlB.appendingPathComponent("socket-closed").path)
+    }
+    try? Data().write(to: controlA.appendingPathComponent("exit"))
+    listenerA.waitUntilExit()
+    try? Data().write(to: controlB.appendingPathComponent("exit"))
+    listenerB.waitUntilExit()
+}
 print("OK: \(checks) проверок live preview, состояний и размещения HUD")
 
 // Настоящий Parakeet: отдельные файлы модели/синтетического PCM задаются явно.
@@ -693,7 +973,8 @@ if let input = ProcessInfo.processInfo.environment["RUNVOICE_TEST_PCM"],
     let inputPCM = try Data(contentsOf: URL(fileURLWithPath: input))
     let streaming = ProcessInfo.processInfo.environment["RUNVOICE_TEST_STREAM"] == "1"
     try (streaming ? Data() : inputPCM).write(to: pcmURL)
-    try "/integration-model|test-server".write(to: markerURL, atomically: true, encoding: .utf8)
+    setWhisperMarker("/integration-model|test-server",
+                     endpoint: "\(url.host ?? ""):\(url.port ?? -1)")
     let live = LiveTranscriber(directory: directory, serverURL: url)
     var transcript: String?
     var firstResult: (text: String, milliseconds: Int)?

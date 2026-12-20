@@ -21,6 +21,26 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 ACTION="${1:-toggle}"
 
+# GUI finish получает приватный каталог сессии. Держим fcntl-lock до выхода
+# обработчика (zsystem flock -e сохраняет fd через exec), чтобы уборка не
+# считала активный обработчик завершённой сессией.
+if [ "$ACTION" = "finish" ] && [ -n "${DICTATE_SESSION_DIR:-}" ] && \
+   [ "${DICTATE_SESSION_LOCKED:-}" != "1" ] && [ "${DICTATE_HANDLER_LOCKED:-}" != "1" ]; then
+  /bin/zsh -fc '
+    zmodload zsh/system || exit 1
+    dir=$1
+    lock=$2
+    [[ -d $dir && ! -L $dir ]] || exit 1
+    [[ -f $lock && ! -L $lock ]] || exit 1
+    zsystem flock -e -t 2 -i 0.05 -f lockfd "$lock" 2>/dev/null || exit 1
+    [[ -d $dir && ! -L $dir ]] || exit 1
+    export DICTATE_SESSION_LOCKED=1
+    shift 2
+    exec /bin/bash "$@"
+  ' zsh "$DICTATE_SESSION_DIR" "$DICTATE_SESSION_DIR/handler.lock" "$0" "$@"
+  exit $?
+fi
+
 # ---------- PATH и локаль (skhd/launchd дают урезанное окружение) ----------
 export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin${PATH:+:$PATH}"
 # без UTF-8 локали pbcopy портит кириллицу (UTF-8 -> MacRoman)
@@ -81,18 +101,33 @@ chmod 700 "$STATE" 2>/dev/null || true
 PCM="$STATE/rec.pcm"
 WAV="$STATE/rec.wav"
 OUT="$STATE/out"
+RESULT_FILE="$STATE/last_result.json"
+RESULT_TMP="$STATE/last_result.json.tmp"
 LOG="$STATE/dictate.log"
+LOG_LIMIT=$((5 * 1024 * 1024))
 LOCK="$STATE/lock"
 LASTF="$STATE/last"
 STATUS="$STATE/status"
+# GUI finish пишет отдельный статус, чтобы произвольный текст CLI-статуса
+# не смешивался с внутренним форматом статуса GUI.
+if [ -n "${DICTATE_SESSION_DIR:-}" ]; then
+  STATUS="$STATE/status.gui"
+fi
+STATUS_TMP="$STATUS.$$.tmp"
+STATUS_SESSION=""
+WRITER_LOCK=""
 WHISPER_SERVER_PID="$STATE/whisper-server.pid"
 WHISPER_SERVER_MODEL="$STATE/whisper-server.model"
+WHISPER_SERVER_SAFE="$STATE/whisper-server.safe"
 
 # Права на уже существующие файлы состояния (новые создаются с umask 077).
 for f in "$PCM" "$WAV" "$OUT" "$OUT.txt" "$LOG" "$STATUS" "$LASTF" \
+         "$STATE/status" "$STATE/status.gui" \
          "$STATE/pid" "$STATE/last_result.json" "$STATE/last_result.json.tmp" \
+         "$STATE/status.lock" "$STATE/status.gui.lock" \
          "$STATE/whisper-server.log" "$STATE/whisper-server.pid" \
-         "$STATE/whisper-server.model" "$STATE/mic_index" "$STATE/mic_name" \
+         "$STATE/whisper-server.model" "$STATE/whisper-server.safe" \
+         "$STATE/mic_index" "$STATE/mic_name" \
          "$STATE/rec_mode"; do
   [ -e "$f" ] && chmod 600 "$f" 2>/dev/null || true
 done
@@ -103,7 +138,46 @@ DEFAULT_PROMPT_FIX='Ты — редактор надиктованного те�
 PROMPT_FIX="${DICTATE_PROMPT_FIX:-$DEFAULT_PROMPT_FIX}"
 
 # ---------- утилиты ----------
-log() { printf '%s  %s\n' "$(date '+%H:%M:%S')" "$*" >> "$LOG"; }
+# Проверка размера, ротация и добавление строки — под общим fcntl-lock
+# (zsystem flock), чтобы параллельные вызовы dictate.sh не обходили лимит.
+log() {
+  local line
+  line="$(date '+%H:%M:%S')  $*"
+  /bin/zsh -fc '
+    zmodload zsh/system || exit 0
+    line=$1
+    log=$2
+    lock=$3
+    limit=$4
+    : >> "$lock" 2>/dev/null || exit 0
+    chmod 600 "$lock" 2>/dev/null || true
+    zsystem flock -t 1 -i 0.05 -f lockfd "$lock" 2>/dev/null || exit 0
+    line_bytes=$(print -r -- "$line" | wc -c | tr -d " ")
+    size=0
+    [[ -f "$log" ]] && size=$(/usr/bin/stat -f%z "$log" 2>/dev/null || echo 0)
+    if (( size > 0 && size + line_bytes > limit )); then
+      rm -f "$log.1" 2>/dev/null || exit 0
+      mv -f "$log" "$log.1" 2>/dev/null || exit 0
+      [[ ! -e "$log" ]] || exit 0
+      if [[ -f "$log.1" ]]; then
+        old_size=$(/usr/bin/stat -f%z "$log.1" 2>/dev/null || echo 0)
+        if (( old_size > limit )); then
+          if tail -c "$limit" "$log.1" > "$log.1.tmp" 2>/dev/null; then
+            mv -f "$log.1.tmp" "$log.1" 2>/dev/null || rm -f "$log.1.tmp"
+          else
+            rm -f "$log.1.tmp" 2>/dev/null || true
+          fi
+        fi
+        chmod 600 "$log.1" 2>/dev/null || true
+      fi
+    fi
+    if [[ ! -e "$log" ]]; then
+      : > "$log" 2>/dev/null || exit 0
+    fi
+    chmod 600 "$log" 2>/dev/null || true
+    print -r -- "$line" >> "$log" 2>/dev/null || exit 0
+  ' zsh "$line" "$LOG" "$LOG.lock" "$LOG_LIMIT" >/dev/null 2>&1 || true
+}
 notify() {
   [ "$NOTIFY" = "1" ] || return 0
   /usr/bin/osascript -e 'on run argv
@@ -116,12 +190,17 @@ save_result() {
   local raw="$1" fixed="$2"
   local ready="${3:-$(now_ms)}"
   [ -n "$fixed" ] || return 0
-  command -v jq >/dev/null 2>&1 || return 0
-  jq -cn --arg raw "$raw" --arg fixed "$fixed" \
+  command -v jq >/dev/null 2>&1 || return 1
+  if jq -cn --arg raw "$raw" --arg fixed "$fixed" \
     --arg model "${DICTATE_MODEL_NAME:-$(basename "${WHISPER_MODEL:-}")}" --argjson ready "$ready" \
     '{raw: $raw, fixed: $fixed, model: $model, timestamp: ($ready / 1000), readyAtMilliseconds: $ready}' \
-    > "$STATE/last_result.json.tmp" 2>/dev/null \
-    && mv "$STATE/last_result.json.tmp" "$STATE/last_result.json"
+    > "$RESULT_TMP" 2>/dev/null \
+    && mv "$RESULT_TMP" "$RESULT_FILE" \
+    && chmod 600 "$RESULT_FILE" 2>/dev/null; then
+    return 0
+  fi
+  rm -f "$RESULT_TMP" 2>/dev/null || true
+  return 1
 }
 hud_running() { pgrep -x dictatehud >/dev/null 2>&1; }
 
@@ -131,10 +210,29 @@ status() {
   local st="$1" msg="${2:-}"
   # В сообщении теперь бывает целая расшифровка: читатель не должен увидеть
   # частичный done и повторно отправить ⌘V после дочитывания того же результата.
-  local temporary="$STATUS.$$.tmp"
-  printf '%s%s' "$st" "${msg:+|$msg}" > "$temporary" && mv -f "$temporary" "$STATUS"
+  local temporary="$STATUS_TMP"
+  local body
+  if [ -n "$STATUS_SESSION" ]; then
+    body="$st|$STATUS_SESSION|$msg"
+  else
+    body="$st${msg:+|$msg}"
+  fi
+  local rc=0
+  /bin/zsh -fc '
+    zmodload zsh/system || exit 1
+    lock=$1
+    file=$2
+    temp=$3
+    body=$4
+    : >> "$lock" 2>/dev/null || exit 1
+    chmod 600 "$lock" 2>/dev/null || true
+    zsystem flock -t 2 -i 0.05 "$lock" 2>/dev/null || exit 1
+    print -rn -- "$body" > "$temp" 2>/dev/null || exit 1
+    mv -f "$temp" "$file" 2>/dev/null || exit 1
+  ' zsh "$STATUS.lock" "$STATUS" "$temporary" "$body" >/dev/null 2>&1 || rc=$?
+  [ "$rc" -eq 0 ] || return "$rc"
   if [ -x "$HUD_BIN" ]; then
-    if ! hud_running; then nohup "$HUD_BIN" "$STATUS" >/dev/null 2>&1 & fi
+    if ! hud_running; then nohup "$HUD_BIN" "$STATUS" </dev/null >/dev/null 2>&1 & fi
   else
     case "$st" in
       recording)    notify "🎤 Слушаю…" ;;
@@ -145,8 +243,9 @@ status() {
       error)        notify "⚠️ ${msg:-Ошибка}" ;;
     esac
   fi
+  return 0
 }
-err() { log "ERR $1"; status error "$1"; }
+err() { log "ERR $1"; status error "${2:-$1}"; }
 
 now_ms() { /usr/bin/perl -MTime::HiRes=time -e 'print int(time()*1000)' 2>/dev/null; }
 
@@ -179,6 +278,23 @@ whisper_server_matches() {
   [ -f "$WHISPER_SERVER_MODEL" ] && \
     [ "$(cat "$WHISPER_SERVER_MODEL" 2>/dev/null)" = "$WHISPER_MODEL|$WHISPER_SERVER_BIN" ]
 }
+# Чужой/старый сервер не должен писать необработанную диагностику в журнал.
+whisper_stdio_safe() {
+  local pid="$1"
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+  /usr/sbin/lsof -p "$pid" -a -d 1,2 -Fn 2>/dev/null | /usr/bin/awk '
+    /^f[12]$/ { fd = substr($0, 2); next }
+    /^n/ && fd != "" { names[fd] = substr($0, 2) }
+    END { exit !(names["1"] == "/dev/null" && names["2"] == "/dev/null") }
+  '
+}
+whisper_listener_pid() {
+  /usr/sbin/lsof -ti "tcp:$WHISPER_SERVER_PORT" -sTCP:LISTEN 2>/dev/null | head -1
+}
+whisper_mark_safe() {
+  printf '%s|%s|127.0.0.1:%s' "$WHISPER_MODEL" "$1" "$WHISPER_SERVER_PORT" > "$WHISPER_SERVER_SAFE" 2>/dev/null || return 1
+  chmod 600 "$WHISPER_SERVER_SAFE" 2>/dev/null || true
+}
 
 whisper_stop_server() {
   local pid; pid="$(whisper_server_pid)"
@@ -187,48 +303,63 @@ whisper_stop_server() {
     for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
     kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null || true
   fi
-  rm -f "$WHISPER_SERVER_PID" "$WHISPER_SERVER_MODEL"
+  rm -f "$WHISPER_SERVER_PID" "$WHISPER_SERVER_MODEL" "$WHISPER_SERVER_SAFE"
 }
 
 whisper_ensure() {
-  # Горячий путь: один HTTP-запрос вместо двух проверок уже готового сервера.
-  if whisper_server_matches && whisper_up; then return 0; fi
-  # Если сервер уже стартует (pid есть, HTTP ещё не отвечает) — подождать его,
-  # чтобы не запустить второй процесс на тот же порт.
+  rm -f "$WHISPER_SERVER_SAFE" 2>/dev/null || true
+  # Горячий путь: свой сервер по маркеру принимается только с /dev/null
+  # на stdout/stderr и только когда слушатель порта — тот же PID.
+  if whisper_server_matches; then
+    local marker_pid; marker_pid="$(whisper_server_pid)"
+    if [ -n "$marker_pid" ] && kill -0 "$marker_pid" 2>/dev/null; then
+      if whisper_stdio_safe "$marker_pid"; then
+        if [ "$(whisper_listener_pid)" = "$marker_pid" ] && whisper_up; then
+          whisper_mark_safe "$marker_pid" || return 1
+          return 0
+        fi
+      else
+        log "whisper: перезапуск сервера с безопасным выводом"
+        whisper_stop_server
+        sleep 0.2
+      fi
+    fi
+  fi
+
+  # Если наш безопасный сервер уже стартует — подождать его, не поднимая второй.
   local starting; starting="$(whisper_server_pid)"
-  if [ -n "$starting" ] && kill -0 "$starting" 2>/dev/null; then
+  if [ -n "$starting" ] && kill -0 "$starting" 2>/dev/null && \
+     whisper_stdio_safe "$starting" && [ "$(whisper_listener_pid)" = "$starting" ]; then
     for _ in $(seq 1 80); do
-      whisper_up && break
+      whisper_up && [ "$(whisper_listener_pid)" = "$starting" ] && break
       kill -0 "$starting" 2>/dev/null || break
       sleep 0.25
     done
   fi
 
-  if whisper_up; then
-    if whisper_server_matches; then return 0; fi
-
-    # Сервер мог быть запущен до появления маркера (или другим способом).
-    # Если он уже использует нужную модель — просто запоминаем его pid.
-    local running; running="$(/usr/sbin/lsof -ti "tcp:$WHISPER_SERVER_PORT" -sTCP:LISTEN 2>/dev/null | head -1)"
-    if [ -n "$running" ]; then
-      local cmd; cmd="$(ps -p "$running" -o command= 2>/dev/null || true)"
-      if printf '%s' "$cmd" | grep -qF -- "$WHISPER_MODEL"; then
+  local running; running="$(whisper_listener_pid)"
+  if [ -n "$running" ]; then
+    local cmd; cmd="$(ps -p "$running" -o command= 2>/dev/null || true)"
+    if printf '%s' "$cmd" | grep -qF -- "$WHISPER_MODEL" && \
+       [ "$(whisper_listener_pid)" = "$running" ] && whisper_stdio_safe "$running"; then
+      if whisper_up && [ "$(whisper_listener_pid)" = "$running" ]; then
         printf '%s' "$running" > "$WHISPER_SERVER_PID"
         printf '%s|%s' "$WHISPER_MODEL" "$WHISPER_SERVER_BIN" > "$WHISPER_SERVER_MODEL"
+        whisper_mark_safe "$running" || return 1
         log "whisper: использую запущенный сервер pid=$running"
         return 0
       fi
     fi
 
-    # Порт занят сервером с другой моделью. Свой процесс перезапускаем,
-    # чужой (например, старый LaunchAgent) не трогаем — уходим в whisper-cli.
+    # Свой процесс с другой моделью перезапускаем; чужой (в том числе старый
+    # LaunchAgent) с небезопасным выводом не трогаем — уходим в whisper-cli.
     if [ -n "$(whisper_server_pid)" ]; then
-      log "whisper: модель изменилась — перезапускаю сервер"
+      log "whisper: модель изменилась или вывод небезопасен — перезапускаю сервер"
       whisper_stop_server
       sleep 0.2
     fi
-    if whisper_up; then
-      log "whisper: порт $WHISPER_SERVER_PORT занят другим сервером — whisper-cli"
+    if [ -n "$(whisper_listener_pid)" ]; then
+      log "whisper: порт занят другим сервером — whisper-cli"
       return 1
     fi
   fi
@@ -238,14 +369,17 @@ whisper_ensure() {
   fi
 
   local vad=(); [ -f "$WHISPER_VAD_MODEL" ] && vad=(--vad -vm "$WHISPER_VAD_MODEL")
-  nohup "$WHISPER_SERVER_BIN" -m "$WHISPER_MODEL" "${vad[@]}" \
+  nohup "$WHISPER_SERVER_BIN" -m "$WHISPER_MODEL" ${vad[@]+"${vad[@]}"} \
     --host 127.0.0.1 --port "$WHISPER_SERVER_PORT" -t "$WHISPER_THREADS" \
-    >>"$STATE/whisper-server.log" 2>&1 &
+    </dev/null >/dev/null 2>&1 &
   local pid=$!
   printf '%s' "$pid" > "$WHISPER_SERVER_PID"
   printf '%s|%s' "$WHISPER_MODEL" "$WHISPER_SERVER_BIN" > "$WHISPER_SERVER_MODEL"
   for _ in $(seq 1 160); do
-    whisper_up && return 0
+    if whisper_up && [ "$(whisper_listener_pid)" = "$pid" ] && whisper_stdio_safe "$pid"; then
+      whisper_mark_safe "$pid" || { whisper_stop_server; return 1; }
+      return 0
+    fi
     kill -0 "$pid" 2>/dev/null || break
     sleep 0.25
   done
@@ -257,17 +391,36 @@ whisper_ensure() {
 transcribe() {
   local wav="$1"
   if whisper_ensure; then
-    log "transcribe: whisper-server model=$(basename "$WHISPER_MODEL")"
+    log "transcribe: whisper-server"
     curl -s --max-time 300 -F "file=@$wav" -F "language=$WHISPER_LANG" \
       -F "response_format=json" -F "no_timestamps=true" --form-string "prompt=$WHISPER_PROMPT" \
-      "$(whisper_url)/inference" 2>/dev/null | jq -r '.text // empty'
+      "$(whisper_url)/inference" 2>/dev/null | jq -r '.text // empty' 2>/dev/null
     return
   fi
   log "transcribe: whisper-cli (сервер недоступен)"
   local v=(); [ -f "$WHISPER_VAD_MODEL" ] && v=(--vad -vm "$WHISPER_VAD_MODEL")
-  "$WHISPER_CLI_BIN" -m "$WHISPER_MODEL" "${v[@]}" -l "$WHISPER_LANG" -t "$WHISPER_THREADS" \
-    -nt --prompt "$WHISPER_PROMPT" -otxt -of "$OUT" "$wav" >/dev/null 2>&1
+  if [ -n "$WRITER_LOCK" ]; then
+    run_session_writer "$WRITER_LOCK" "$WHISPER_CLI_BIN" \
+      -m "$WHISPER_MODEL" ${v[@]+"${v[@]}"} -l "$WHISPER_LANG" -t "$WHISPER_THREADS" \
+      -nt --prompt "$WHISPER_PROMPT" -otxt -of "$OUT" "$wav" >/dev/null 2>&1
+  else
+    "$WHISPER_CLI_BIN" -m "$WHISPER_MODEL" ${v[@]+"${v[@]}"} -l "$WHISPER_LANG" -t "$WHISPER_THREADS" \
+      -nt --prompt "$WHISPER_PROMPT" -otxt -of "$OUT" "$wav" >/dev/null 2>&1
+  fi
   cat "$OUT.txt" 2>/dev/null
+}
+
+# Дочерний писатель держит собственную fcntl-блокировку через exec, чтобы
+# пережить аварийное завершение Bash и не позволить уборке удалить сессию.
+run_session_writer() {
+  local lock="$1"; shift
+  /bin/zsh -fc '
+    zmodload zsh/system || exit 1
+    lock=$1
+    shift
+    zsystem flock -e -t 2 -i 0.05 -f lockfd "$lock" 2>/dev/null || exit 1
+    exec "$@"
+  ' zsh "$lock" "$@" </dev/null
 }
 
 recording() { pgrep -f "$PCM" >/dev/null 2>&1; }
@@ -287,17 +440,17 @@ stop_recorders() {
 paste_text() {
   local out rc
   if [ -x "$SCRIPT_DIR/pastev" ]; then
-    out="$("$SCRIPT_DIR/pastev" 2>&1)"; rc=$?
-    log "paste: pastev rc=$rc ${out:+msg=$out}"
+    "$SCRIPT_DIR/pastev" >/dev/null 2>&1; rc=$?
+    log "paste: pastev rc=$rc"
     [ "$rc" = "0" ] && return 0
   fi
   if command -v cliclick >/dev/null 2>&1; then
     out="$(cliclick kd:cmd t:v ku:cmd 2>&1)"; rc=$?
-    log "paste: cliclick rc=$rc ${out:+msg=$out}"
+    log "paste: cliclick rc=$rc"
     [ "$rc" = "0" ] && [ -z "$out" ] && return 0
   fi
-  out="$(osascript -e 'tell application "System Events" to key code 9 using command down' 2>&1)"; rc=$?
-  log "paste: osascript(fallback) rc=$rc ${out:+msg=$out}"
+  osascript -e 'tell application "System Events" to key code 9 using command down' >/dev/null 2>&1; rc=$?
+  log "paste: osascript(fallback) rc=$rc"
 }
 
 # Разрешён только HTTPS или HTTP на loopback (для локальных API).
@@ -375,21 +528,21 @@ generate_fix() {
         aresponse="$(curl -s --max-time 120 -w $'\n%{http_code}' \
           -H 'Content-Type: application/json' \
           -H "x-api-key: $akey" -H 'anthropic-version: 2023-06-01' \
-          -d "$apayload" -- "$aurl" 2>>"$LOG")"
+          -d "$apayload" -- "$aurl" 2>/dev/null)"
       else
         aresponse="$(curl -s --max-time 120 -w $'\n%{http_code}' \
           -H 'Content-Type: application/json' \
           -H 'anthropic-version: 2023-06-01' \
-          -d "$apayload" -- "$aurl" 2>>"$LOG")"
+          -d "$apayload" -- "$aurl" 2>/dev/null)"
       fi
       astatus=$?
       acode="${aresponse##*$'\n'}"
       [ "$astatus" -ne 0 ] && acode=""
-      log "generate: anthropic $aurl status=${acode:-network} class=$(http_class "$acode") model=$OC_MODEL_ID"
+      log "generate: anthropic status=${acode:-network} class=$(http_class "$acode")"
       case "$acode" in
         2??)
           printf '%s' "${aresponse%$'\n'*}" \
-            | jq -r '[.content[]? | select(.type == "text") | .text] | join("")' 2>>"$LOG"
+            | jq -r '[.content[]? | select(.type == "text") | .text] | join("")' 2>/dev/null
           ;;
       esac
       ;;
@@ -415,26 +568,26 @@ generate_fix() {
       if [ -n "$okey" ]; then
         oresponse="$(curl -s --max-time 120 -w $'\n%{http_code}' \
           -H 'Content-Type: application/json' \
-          -H "Authorization: Bearer $okey" -d "$opayload" -- "$ourl" 2>>"$LOG")"
+          -H "Authorization: Bearer $okey" -d "$opayload" -- "$ourl" 2>/dev/null)"
       else
         oresponse="$(curl -s --max-time 120 -w $'\n%{http_code}' \
           -H 'Content-Type: application/json' \
-          -d "$opayload" -- "$ourl" 2>>"$LOG")"
+          -d "$opayload" -- "$ourl" 2>/dev/null)"
       fi
       ostatus=$?
       ocode="${oresponse##*$'\n'}"
       [ "$ostatus" -ne 0 ] && ocode=""
-      log "generate: openai $ourl status=${ocode:-network} class=$(http_class "$ocode") model=$OC_MODEL_ID"
+      log "generate: openai status=${ocode:-network} class=$(http_class "$ocode")"
       case "$ocode" in
         2??)
           printf '%s' "${oresponse%$'\n'*}" \
-            | jq -r '.choices[0].message.content // empty' 2>>"$LOG"
+            | jq -r '.choices[0].message.content // empty' 2>/dev/null
           ;;
       esac
       ;;
 
     *)
-      log "generate: неизвестный DICTATE_AI_KIND=$kind — RAW"
+      log "generate: неизвестный тип AI — RAW"
       printf '%s' "$raw"
       return 0
       ;;
@@ -444,26 +597,27 @@ generate_fix() {
 start_recording() {
   if recording; then log "start: уже идёт — игнор"; return 0; fi
   if [ ! -f "$WHISPER_MODEL" ]; then
-    log "model: не найдена: $WHISPER_MODEL"
+    log "model: не найдена"
     err "Модель Whisper не найдена — выберите её в настройках"
     return 1
   fi
   local idx; idx="$(mic_index)"
   if [ -z "$idx" ]; then
-    err "Микрофон не найден: ${MIC_NAME:-устройство по умолчанию}"
+    err "Микрофон не найден" "Микрофон не найден: ${MIC_NAME:-устройство по умолчанию}"
     return 1
   fi
   rm -f "$PCM" "$WAV" "$OUT.txt" "$STATE/last_result.json" "$STATE/last_result.json.tmp"
   status preparing
   ffmpeg -hide_banner -loglevel error -nostdin -f avfoundation -i ":$idx" \
-    -ar 16000 -ac 1 -c:a pcm_s16le -f s16le -flush_packets 1 -y "$PCM" >>"$LOG" 2>&1 &
-  echo $! > "$STATE/pid"
+    -ar 16000 -ac 1 -c:a pcm_s16le -f s16le -flush_packets 1 -y "$PCM" >/dev/null 2>&1 &
+  local pid=$!
+  echo "$pid" > "$STATE/pid"
   sleep 0.2
   if ! recording; then
     rm -f "$STATE/pid" "$MIC_CACHE"
     err "Не удалось начать запись (микрофон/права)"; return 1
   fi
-  log "start: mic=$idx pid=$(cat "$STATE/pid" 2>/dev/null)"
+  log "start: pid=$pid"
   status recording
 }
 
@@ -472,7 +626,7 @@ stop_and_insert() {
   local pipeline_start; pipeline_start="$(now_ms)"
   if [ ! -f "$WHISPER_MODEL" ]; then
     stop_recorders; rm -f "$STATE/pid"
-    log "model: не найдена: $WHISPER_MODEL"
+    log "model: не найдена"
     err "Модель Whisper не найдена — выберите её в настройках"
     return 1
   fi
@@ -487,7 +641,7 @@ stop_and_insert() {
   local vol
   vol="$(ffmpeg -hide_banner -y -f s16le -ar 16000 -ac 1 -i "$PCM" \
         -c:a pcm_s16le "$WAV" -af volumedetect -f null - 2>&1 \
-        | sed -n 's/.*max_volume: \([^ ]*\) dB.*/\1/p')"
+        | sed -nE 's/.*max_volume: (-?([0-9]+([.][0-9]+)?|inf)) dB.*/\1/p')"
   [ -s "$WAV" ] || { err "Не удалось собрать WAV"; return 1; }
   log "max_volume=${vol:-?} dB"
 
@@ -505,10 +659,13 @@ process_wav() {
     raw="$(transcribe "$wav")"
   fi
   raw="$(printf '%s' "$raw" | tr '\n' ' ' | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
-  log "RAW: $raw"
   [ -z "$raw" ] && { err "Речь не распознана (тишина?)"; return 1; }
 
-  status fixing "$raw"
+  if [ -n "$STATUS_SESSION" ]; then
+    status fixing
+  else
+    status fixing "$raw"
+  fi
   local fixed ai_start ai_elapsed
   ai_start="$(now_ms)"
   fixed="$(generate_fix "$raw")"
@@ -516,13 +673,12 @@ process_wav() {
   if [ "${DICTATE_USE_OC:-1}" = "0" ]; then
     log "generate: AI disabled"
   else
-    log "generate: AI response ${ai_elapsed}ms kind=${DICTATE_AI_KIND:-none} model=${OC_MODEL_ID:-?}"
+    log "generate: AI response ${ai_elapsed}ms"
   fi
   if [ -z "$fixed" ]; then
     log "generate: пустой ответ — подставляю RAW"
     fixed="$raw"
   fi
-  log "FIXED: $fixed"
   local ready; ready="$(now_ms)"
   log "performance: prepare_ms=$((asr_start - pipeline_start)) asr_ms=$((ai_start - asr_start)) ai_ms=$ai_elapsed total_ms=$((ready - pipeline_start))"
 
@@ -530,10 +686,13 @@ process_wav() {
 
   # Приложение само заполняет NSPasteboard и отправляет ⌘V, без запуска pbcopy.
   if [ "${DICTATE_NO_PASTE:-0}" = "1" ]; then
-    save_result "$raw" "$fixed" "$ready"
-    log "paste: delegated to app"
-    status done "$fixed"
-    return 0
+    save_result "$raw" "$fixed" "$ready" || true
+    if status done "$fixed"; then
+      log "paste: delegated to app"
+      return 0
+    fi
+    log "status: не удалось опубликовать done"
+    return 1
   fi
 
   local old=""; [ "$RESTORE_CLIPBOARD" = "1" ] && old="$(pbpaste 2>/dev/null || true)"
@@ -596,9 +755,9 @@ transcribe_file() {
   }
   trap 'cleanup; exit 130' TERM INT
 
-  log "import: start file=$(basename "$src")"
+  log "import: start"
   ffmpeg -hide_banner -loglevel error -nostdin -y -i "$src" \
-    -vn -ar 16000 -ac 1 -c:a pcm_s16le "$wav" 2>>"$LOG" &
+    -vn -ar 16000 -ac 1 -c:a pcm_s16le "$wav" >/dev/null 2>&1 &
   child=$!
   if ! wait "$child"; then
     child=""
@@ -610,20 +769,20 @@ transcribe_file() {
   child=""
 
   if whisper_ensure; then
-    log "import: whisper-server model=$(basename "$WHISPER_MODEL")"
+    log "import: whisper-server"
     local json="${out}.json"
     curl -s --max-time 7200 -F "file=@$wav" -F "language=$WHISPER_LANG" \
-      -F "response_format=json" "$(whisper_url)/inference" > "$json" 2>>"$LOG" &
+      -F "response_format=json" "$(whisper_url)/inference" > "$json" 2>/dev/null &
     child=$!
     wait "$child"; rc=$?
     child=""
     if [ "$rc" -eq 0 ]; then
-      text="$(jq -r '.text // empty' "$json" 2>>"$LOG")"
+      text="$(jq -r '.text // empty' "$json" 2>/dev/null)"
     fi
   else
     log "import: whisper-cli (сервер недоступен)"
     local v=(); [ -f "$WHISPER_VAD_MODEL" ] && v=(--vad -vm "$WHISPER_VAD_MODEL")
-    "$WHISPER_CLI_BIN" -m "$WHISPER_MODEL" "${v[@]}" -l "$WHISPER_LANG" \
+    "$WHISPER_CLI_BIN" -m "$WHISPER_MODEL" ${v[@]+"${v[@]}"} -l "$WHISPER_LANG" \
       -t "$WHISPER_THREADS" -nt -otxt -of "${out}.stt" "$wav" >/dev/null 2>&1 &
     child=$!
     wait "$child"; rc=$?
@@ -674,7 +833,7 @@ fi
 # Не трогает запись, статус, HUD и буфер обмена.
 if [ "$ACTION" = "warmup" ]; then
   if [ ! -f "$WHISPER_MODEL" ]; then
-    log "warmup: модель не найдена: $WHISPER_MODEL"
+    log "warmup: модель не найдена"
     exit 0
   fi
   if [ -d "$LOCK" ]; then
@@ -689,7 +848,7 @@ if [ "$ACTION" = "warmup" ]; then
   fi
   echo $$ > "$WARM_LOCK/pid"
   trap 'rm -rf "$WARM_LOCK"' EXIT
-  log "warmup: $WHISPER_MODEL"
+  log "warmup: запуск"
   if whisper_ensure; then
     log "warmup: готов"
   else
@@ -701,6 +860,24 @@ fi
 # =========================================================
 # 1) GUI передаёт законченный WAV напрямую, без ffmpeg и debounce.
 if [ "$ACTION" = "finish" ]; then
+  if [ -n "${DICTATE_SESSION_DIR:-}" ]; then
+    if [ "${DICTATE_SESSION_LOCKED:-}" != "1" ] && [ "${DICTATE_HANDLER_LOCKED:-}" != "1" ]; then
+      err "Каталог сессии не заблокирован"; exit 1
+    fi
+    STATE_REAL="$(cd -- "$STATE" 2>/dev/null && pwd -P)"
+    SESSION_REAL="$(cd -- "$DICTATE_SESSION_DIR" 2>/dev/null && pwd -P)"
+    if [ -z "$STATE_REAL" ] || [ -z "$SESSION_REAL" ] || \
+       [ "$(dirname -- "$SESSION_REAL")" != "$STATE_REAL/sessions" ] || \
+       [ "$(basename -- "$SESSION_REAL")" != "$(basename -- "$DICTATE_SESSION_DIR")" ]; then
+      err "Каталог сессии недоступен"; exit 1
+    fi
+    OUT="$SESSION_REAL/out"
+    RESULT_FILE="$SESSION_REAL/result.json"
+    RESULT_TMP="$SESSION_REAL/result.json.tmp"
+    STATUS_TMP="$SESSION_REAL/status.tmp"
+    STATUS_SESSION="$(basename -- "$SESSION_REAL")"
+    WRITER_LOCK="$SESSION_REAL/writer.lock"
+  fi
   [ -f "${2:-}" ] || { err "Аудиозапись недоступна"; exit 1; }
   if ! mkdir "$LOCK" 2>/dev/null; then
     lp="$(cat "$LOCK/pid" 2>/dev/null || true)"
